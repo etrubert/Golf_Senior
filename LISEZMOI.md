@@ -25,6 +25,18 @@ Ouvrir l'adresse affichée (en général http://localhost:5173). Tant que Supaba
 
 `npm run build` crée le dossier `dist`, à publier chez un hébergeur de sites (Vercel, Netlify...). Si l'hébergeur construit le site lui-même, y recopier les trois variables du fichier `.env`.
 
+## Le nouveau front (maquette)
+
+Il est dans `public/front/`, séparé de l'app : il ne lit et n'écrit rien dans Supabase, et ses joueurs sont fictifs. Après `npm run dev`, ouvrir http://localhost:5173/front/index.html.
+
+| Fichier | Rôle |
+| --- | --- |
+| `public/front/js/ecrans/` | Le dessin de chaque écran, un fichier par écran |
+| `public/front/js/regles.js` | Stats, green en régulation, bunker, résumé de partie |
+| `public/front/js/app.js` | Ce que font les boutons |
+| `public/front/js/donnees.js` | Joueurs et scores d'exemple |
+| `public/front/js/reglages.js` | Retirer l'espace directeur, récupérer la partie finie |
+
 ## Bon à savoir
 
 - **Un seul code pour toute l'équipe.** Chacun choisit son nom, et toute personne qui a le code peut modifier toutes les cartes. Pour couper un accès, changer le mot de passe du compte ; les téléphones déjà connectés le restent jusqu'à ce que leur session soit fermée.
