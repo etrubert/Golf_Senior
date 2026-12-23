@@ -11,7 +11,7 @@ ECRANS["directeur-accueil"] = `
         <span aria-hidden="true" style="flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; background: {{ best.ab }}; color: {{ best.af }}">{{ best.i }}</span>
         <strong style="font-size: 18px">{{ best.n }}</strong>
       </span>
-      <span style="display: flex; align-items: baseline; gap: 8px">
+      <span style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px">
         <strong style="font-size: 38px; line-height: 1">{{ best.sc }}</strong>
         <span style="font-size: 16px">{{ best.d }}</span>
       </span>
@@ -23,7 +23,7 @@ ECRANS["directeur-accueil"] = `
         <span aria-hidden="true" style="flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; background: {{ worst.ab }}; color: {{ worst.af }}">{{ worst.i }}</span>
         <strong style="font-size: 18px">{{ worst.n }}</strong>
       </span>
-      <span style="display: flex; align-items: baseline; gap: 8px">
+      <span style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px">
         <strong style="font-size: 38px; line-height: 1">{{ worst.sc }}</strong>
         <span style="font-size: 16px">{{ worst.d }}</span>
       </span>

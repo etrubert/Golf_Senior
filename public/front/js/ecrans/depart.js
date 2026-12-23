@@ -1,7 +1,7 @@
 ECRANS["depart"] = `
-  <section aria-label="Départ de la partie" style="position: relative; flex: 1 0 auto; display: flex; flex-direction: column">
-    <div style="position: relative; height: 622px; flex: 0 0 auto; overflow: hidden; background: #C4E9F8">
-      <svg viewBox="0 0 390 580" width="390" height="580" aria-hidden="true" style="position: absolute; left: 0; top: 44px; display: block">
+  <section class="duo" aria-label="Départ de la partie">
+    <div class="scene scene-depart">
+      <svg class="decor" viewBox="0 0 390 580" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
         <rect width="390" height="580" fill="#C4E9F8"/>
         <circle cx="318" cy="196" r="28" fill="#FFF3C4"/>
         <path transform="translate(-6 88)" d="M36 96q14-20 34-8q18-14 32 6q16 0 16 12H28q-2-10 8-10Z" fill="#fff" opacity=".85"/>
@@ -87,15 +87,15 @@ ECRANS["depart"] = `
         <path d="M0 452Q195 420 390 452V580H0Z" fill="#6FAE52"/>
         <ellipse cx="214" cy="306" rx="10" ry="3" fill="#17452a"/>
         <rect x="212.5" y="236" width="3" height="70" rx="1.5" fill="#fff"/>
+        <g transform="translate(215 236)">
+          <path class="drap" d="M0 0Q18 1 36 10Q18 19 0 22Z" fill="#D8392B"/>
+        </g>
       </svg>
-      <svg class="drap" viewBox="0 0 40 26" width="40" height="26" aria-hidden="true" style="position: absolute; left: 215px; top: 280px">
-        <path d="M0 0Q18 1 36 10Q18 19 0 22Z" fill="#D8392B"/>
-      </svg>
-      <div class="titre" style="position: absolute; left: 20px; right: 20px; top: 52px; text-align: center; color: #1D5430; display: flex; flex-direction: column; gap: 8px">
-        <h1 style="margin: 0; font-size: 44px; line-height: 1.05; font-weight: 800; letter-spacing: -0.02em">À vous de jouer</h1>
+      <div class="titre scene-titre" style="text-align: center; color: #1D5430; display: flex; flex-direction: column; gap: 8px">
+        <h1 style="margin: 0; line-height: 1.05; font-weight: 800; letter-spacing: -0.02em">À vous de jouer</h1>
         <p style="margin: 0; font-size: 18px; line-height: 1.35; font-weight: 500">contre {{ depart.adv }}</p>
       </div>
-      <div style="position: absolute; left: 10px; right: 10px; top: 398px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end">
+      <div class="scene-joueurs">
         <sc-for list="{{ depart.js }}" as="a" hint-placeholder-count="3">
           <div class="{{ a.cl }}" style="display: flex; flex-direction: column; align-items: center">
             <span aria-hidden="true" style="width: {{ a.t }}px; height: {{ a.t }}px; box-sizing: border-box; border-radius: 50%; border: 5px solid #fff; background: {{ a.ab }}; color: {{ a.af }}; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700">{{ a.i }}</span>
@@ -109,17 +109,19 @@ ECRANS["depart"] = `
           </div>
         </sc-for>
       </div>
-      <span aria-hidden="true" style="position: absolute; left: 205px; top: 374px; width: 18px; height: 18px; border-radius: 50%; background: #fff; opacity: {{ depart.op }}; animation: {{ depart.vol }}"></span>
+      <svg class="decor" viewBox="0 0 390 580" preserveAspectRatio="xMidYMax slice" aria-hidden="true" style="pointer-events: none">
+        <circle class="balle" cx="214" cy="339" r="9" fill="#fff" style="opacity: {{ depart.op }}; animation: {{ depart.vol }}"/>
+      </svg>
     </div>
-    <div style="position: relative; margin-top: -26px; flex: 1 0 auto; background: #F3F6EE; border-radius: 28px 28px 0 0; padding: 22px 20px 20px; display: flex; flex-direction: column; gap: 16px">
+    <div class="panneau" style="display: flex; flex-direction: column; gap: 16px">
       <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px">
         <div style="display: flex; flex-direction: column; gap: 2px">
           <h2 style="margin: 0; font-size: 24px; line-height: 1.2; font-weight: 700">Trou 1</h2>
           <span style="font-size: 15px; color: #52645A">Golf de Fontainebleau</span>
         </div>
         <div style="display: flex; gap: 8px">
-          <span style="background: #DDEBB6; border-radius: 16px; padding: 10px 14px; font-size: 16px; font-weight: 600">Par 4</span>
-          <span style="background: #D3EAF8; border-radius: 16px; padding: 10px 14px; font-size: 16px; font-weight: 600">295 m</span>
+          <span style="background: #DDEBB6; border-radius: 16px; padding: 10px 14px; font-size: 16px; font-weight: 600; white-space: nowrap">Par 4</span>
+          <span style="background: #D3EAF8; border-radius: 16px; padding: 10px 14px; font-size: 16px; font-weight: 600; white-space: nowrap">295 m</span>
         </div>
       </div>
       <button onClick="{{ depart.go }}" style="font-family: inherit; cursor: pointer; border: 0; min-height: 54px; border-radius: 27px; background: #1D5430; color: #fff; font-size: 17px; font-weight: 600; padding: 0 20px; min-height: 60px; border-radius: 30px; font-size: 19px; flex: 0 0 auto">Jouer le trou 1</button>

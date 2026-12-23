@@ -1,6 +1,6 @@
 ECRANS["joueur-nouvelle-partie"] = `
-  <div style="position: relative; height: 252px; border-radius: 20px; overflow: hidden; flex: 0 0 auto">
-    <svg viewBox="0 0 358 252" width="358" height="252" aria-hidden="true" style="position: absolute; left: 0; top: 0; display: block">
+  <div class="carte-decor" style="position: relative; height: 252px; border-radius: 20px; overflow: hidden; flex: 0 0 auto; background: #C4E9F8">
+    <svg class="decor" viewBox="0 0 358 252" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       <rect width="358" height="252" fill="#C4E9F8"/>
       <path d="M0 108Q40 84 84 98Q130 72 180 96Q230 76 280 96Q320 82 358 98V252H0Z" fill="#9CCBA0"/>
       <g transform="translate(330 134) scale(0.8)" opacity="1">

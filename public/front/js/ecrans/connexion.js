@@ -1,6 +1,7 @@
 ECRANS["connexion"] = `
-  <div style="position: relative; height: 372px; flex: 0 0 auto">
-    <svg viewBox="0 0 390 372" width="390" height="372" aria-hidden="true" style="position: absolute; left: 0; top: 0; display: block">
+  <div class="duo">
+  <div class="scene scene-connexion">
+    <svg class="decor" viewBox="0 0 390 372" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       <rect width="390" height="372" fill="#C4E9F8"/>
       <circle cx="256" cy="168" r="24" fill="#FFF3C4"/>
       <path transform="translate(70 66)" d="M36 96q14-20 34-8q18-14 32 6q16 0 16 12H28q-2-10 8-10Z" fill="#fff" opacity=".8"/>
@@ -57,12 +58,12 @@ ECRANS["connexion"] = `
       <circle cx="150" cy="322" r="7" fill="#fff"/>
       <ellipse cx="150" cy="330" rx="8" ry="2" fill="#8DB45A"/>
     </svg>
-    <div style="position: absolute; left: 0; right: 0; top: 40px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; color: #1D5430">
-      <h1 style="margin: 0; font-size: 42px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em">Stats golf</h1>
-      <p style="margin: 0; font-size: 16px; font-weight: 500">Équipe seniors, Golf de Fontainebleau</p>
+    <div class="scene-titre" style="text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; color: #1D5430">
+      <h1 style="margin: 0; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em">Stats golf</h1>
+      <p style="margin: 0; font-weight: 500">Équipe seniors, Golf de Fontainebleau</p>
     </div>
   </div>
-  <div style="position: relative; margin-top: -26px; flex: 1 0 auto; background: #F3F6EE; border-radius: 28px 28px 0 0; padding: 24px 20px; display: flex; flex-direction: column; gap: 16px">
+  <div class="panneau" style="display: flex; flex-direction: column; gap: 16px">
     <h2 style="margin: 0; font-size: 24px; font-weight: 700">Connexion</h2>
     <sc-if value="{{ deuxRoles }}" hint-placeholder-val="{{ true }}">
       <div role="group" style="display: flex; gap: 4px; background: #E4EBDB; border-radius: 24px; padding: 4px">
@@ -81,5 +82,6 @@ ECRANS["connexion"] = `
       <p role="status" style="margin: 0; font-size: 15px; line-height: 1.4; color: #B92C21; font-weight: 500">{{ msg }}</p>
     </sc-if>
     <button onClick="{{ entrer }}" style="font-family: inherit; cursor: pointer; border: 0; min-height: 54px; border-radius: 27px; background: #1D5430; color: #fff; font-size: 17px; font-weight: 600; padding: 0 20px">Se connecter</button>
+  </div>
   </div>
 `;

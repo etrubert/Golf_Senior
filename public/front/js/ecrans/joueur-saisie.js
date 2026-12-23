@@ -1,6 +1,6 @@
 ECRANS["joueur-saisie"] = `
-  <div style="position: relative; height: 172px; border-radius: 20px; overflow: hidden; color: #fff; flex: 0 0 auto">
-    <svg viewBox="0 0 358 172" width="358" height="172" aria-hidden="true" style="position: absolute; right: 0; top: 0; display: block">
+  <div style="position: relative; height: 172px; border-radius: 20px; overflow: hidden; background: #1D5430; color: #fff; flex: 0 0 auto">
+    <svg class="decor decor-droite" viewBox="0 0 358 172" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
       <rect width="358" height="172" fill="#1D5430"/>
       <g transform="translate(208 92) scale(0.6)" opacity="1">
         <path d="M-3 0Q-1 -40 2 -74L6 -74Q4 -38 5 0Z" fill="#B9683A"/>

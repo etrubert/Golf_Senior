@@ -25,7 +25,7 @@ ECRANS["directeur-stats"] = `
   </div>
   <div style="background: #fff; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
     <h2 style="margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25">Toutes les stats</h2>
-    <table class="sc" style="width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; overflow: clip; border-radius: 12px">
+    <table class="sc sc-large" style="table-layout: fixed; border-collapse: separate; border-spacing: 0; overflow: clip; border-radius: 12px">
       <thead>
         <tr>
           <th scope="col" style="padding: 7px 0; font-size: 13px; font-weight: 600; background: #1D5430; color: #fff; text-align: center; width: 22%; font-size: 12px; text-align: left; padding-left: 8px">Joueur</th>

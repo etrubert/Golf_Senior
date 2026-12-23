@@ -41,7 +41,7 @@ ECRANS["joueur-carte"] = `
             <th scope="row" style="font-size: 13px; font-weight: 600; text-align: center">Score</th>
             <sc-for list="{{ q.h }}" as="c" hint-placeholder-count="9">
               <td style="padding: 5px 0; text-align: center">
-                <span style="display: inline-flex; box-sizing: border-box; width: 25px; height: 25px; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; border: {{ c.bd }}; border-radius: {{ c.r }}">{{ c.s }}</span>
+                <span style="display: inline-flex; box-sizing: border-box; width: 25px; aspect-ratio: 1; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; border: {{ c.bd }}; border-radius: {{ c.r }}">{{ c.s }}</span>
               </td>
             </sc-for>
             <td style="text-align: center; font-size: 15px; font-weight: 700">{{ q.s }}</td>

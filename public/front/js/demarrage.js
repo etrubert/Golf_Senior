@@ -10,17 +10,6 @@ const dessiner = () => {
     mettreAJour(cadre, deplier(modele, appli.renderVals(), "", []), false);
   });
 };
-/* Téléphone : l'écran remplit la largeur. Plus grand : un téléphone centré. */
-function taille() {
-  const l = document.documentElement.clientWidth,
-    h = window.innerHeight,
-    mobile = l <= 500,
-    z = mobile ? l / 390 : 1;
-  cadre.classList.toggle("mobile", mobile);
-  cadre.style.zoom = z;
-  appli.props.haut = mobile ? Math.floor(h / z) : Math.min(844, h - 32);
-  dessiner();
-}
 const NOMS_ECRANS = [
   "connexion",
   "accueil",
@@ -42,8 +31,7 @@ const demarrerAppli = () => {
     finPartie: REGLAGES.quandPartieFinie,
   });
   cadre.replaceChildren();
-  taille();
+  dessiner();
 };
-addEventListener("resize", taille);
 addEventListener("hashchange", demarrerAppli);
 demarrerAppli();

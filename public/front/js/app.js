@@ -111,7 +111,6 @@ class Component extends DCLogic {
     const act = e === "nouvelle" || e === "fin" ? "joueur" : e;
     const mail = S.mail ?? (role === "admin" ? "directeur@exemple.fr" : "gerard@exemple.fr");
     return {
-      haut: +(this.props.haut ?? 844),
       zone: this.zone,
       is: {
         connexion: e === "connexion",
@@ -163,12 +162,8 @@ class Component extends DCLogic {
       voirL: S.voir ? "Masquer" : "Afficher",
       msg: S.msg || "",
       oubli: () => set({ msg: "Un lien de réinitialisation serait envoyé à " + (mail || "votre adresse") + "." }),
-      entrer: () =>
-        !/.+@.+/.test(mail)
-          ? set({ msg: "Vérifiez votre adresse e-mail." })
-          : !S.pw
-            ? set({ msg: "Entrez votre mot de passe." })
-            : this.aller(role === "admin" ? "accueil" : "joueur", { msg: "" }),
+      // Connexion libre pour l'instant : rien n'est vérifié. La vraie connexion se branchera ici.
+      entrer: () => this.aller(role === "admin" ? "accueil" : "joueur", { msg: "" }),
       periodes: [
         ["saison", "Saison"],
         ["dern", "Dernière partie"],

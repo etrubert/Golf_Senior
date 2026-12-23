@@ -30,7 +30,7 @@ body {
     system-ui,
     sans-serif;
   overflow-x: clip;
-  padding-bottom: 84px;
+  padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   font-variant-numeric: tabular-nums;
 }
 h1,
@@ -63,7 +63,7 @@ main,
 .in {
   max-width: 920px;
   margin: auto;
-  padding-inline: 16px;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
 }
 main {
   display: grid;
@@ -133,7 +133,7 @@ nav {
   background: var(--bg);
   border-top: 1px solid var(--line);
   z-index: 5;
-  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
 }
 nav div {
   max-width: 920px;
@@ -448,6 +448,7 @@ main a {
 header {
   background: var(--deep);
   color: #fff;
+  padding-top: env(safe-area-inset-top, 0px);
 }
 header .in {
   display: flex;
