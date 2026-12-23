@@ -2,7 +2,7 @@
 import { FB, H, TEES, FN, mt } from './parcours.js';
 import { $, esc, day, fd, f1, sg } from './outils.js';
 import { S, D, tee, cur, team, rounds, card, mem, of, and, round } from './etat.js';
-import { stats, ST, res } from './stats.js';
+import { stats, ST, res, classement, PARTIES_MIN } from './stats.js';
 
 export const opts = (l, v) =>
   l
@@ -123,6 +123,35 @@ export function cardTable(c, r) {
     .join('');
 }
 
+const place = (x) => x.rang + (x.egal ? '=' : '');
+const attente = (L) =>
+  L.length
+    ? `<p class="mut">Pas encore classés, il faut ${PARTIES_MIN} parties complètes : ${L.map((x) => esc(x.p.n)).join(', ')}.</p>`
+    : '';
+
+/* Classement général côté joueurs : sa place et son niveau face à l'équipe, sans le détail du capitaine */
+function vGeneral(choix) {
+  const { classes: C, attente: A } = classement(),
+    moi = C.find((x) => x.p.id === S.me),
+    autres = C.filter((x) => x !== moi);
+  let titre = 'Pas encore de classement général',
+    texte = '';
+  if (C.length) {
+    const tete = C.filter((x) => x.rang === 1);
+    titre =
+      and(tete.map((x) => esc(x.p.n))) +
+      (tete.length > 1 ? ' sont les plus réguliers' : ' : le plus régulier');
+  }
+  if (moi && autres.length) {
+    const d = Math.round((moi.val - autres.reduce((a, x) => a + x.val, 0) / autres.length) * 10) / 10;
+    titre = `${esc(moi.p.n)}, ${moi.rang === 1 ? '1er' : moi.rang + 'e'}${moi.egal ? ' ex æquo' : ''} sur ${C.length}`;
+    texte = `<p><b>${d ? f1(Math.abs(d)) + (Math.abs(d) >= 2 ? ' coups' : ' coup') + (d < 0 ? ' de mieux' : ' de plus') + ' que la moyenne des autres joueurs.' : 'Exactement au niveau moyen des autres joueurs.'}</b></p>`;
+  }
+  return `<section><h1>${titre}</h1>${texte}<p>Le plus régulier par rapport au par est devant : il faut jouer près du par, et le refaire à chaque partie.</p>${choix}</section>
+${C.length ? `<section><h2>Classement général</h2><ol class="lead simple">${C.map((x) => `<li${x === moi ? ' class="first"' : ''}><div><span>${place(x)}</span><span><b>${esc(x.p.n)}</b>${x === moi ? ' <small>(vous)</small>' : ''}</span><span>${sg(x.val)}</span></div></li>`).join('')}</ol><small>Le chiffre : écart moyen au par, plus la variation d'une partie à l'autre. Le plus petit gagne.</small></section>` : ''}
+${attente(A)}`;
+}
+
 export function vClass() {
   const R = rounds(),
     T = team();
@@ -131,52 +160,66 @@ export function vClass() {
   const days = [...new Set(R.map((x) => x.d))].filter((d) => R.filter((x) => x.d === d).length > 1),
     isD = days.includes(String(S.lb).slice(2));
   if (S.lb !== 'all' && !isD && !round(S.lb)) S.lb = 'all';
-  const all = S.lb === 'all',
-    set = all ? R : isD ? R.filter((x) => x.d === S.lb.slice(2)) : [round(S.lb)];
-  const L = (all ? T : cur().players.filter((p) => set.some((x) => mem(x).includes(p)))).map((p) => {
-    const rs = set.filter((x) => mem(x).includes(p)),
-      cs = rs.map((x) => card(x.id, p.id)),
-      t = stats(cs);
-    return {
-      p,
-      t,
-      c: cs[0],
-      r: rs[0],
-      ok: t.full.length > 0,
-      val: all ? t.full.reduce((a, x) => a + x.diff, 0) / (t.full.length || 1) : t.diff,
-      brut: all ? t.v.avg : t.tot,
-    };
-  });
+  const choix = `<label for="lb">Classement de<select id="lb" data-c="lb">${opts([['all', 'Toutes les parties'], ...days.map((d) => ['d:' + d, 'Journée du ' + fd(d)]), ...R.map((x) => [x.id, rName(x)])], S.lb)}</select></label>`;
+  if (S.lb === 'all') return vGeneral(choix);
+
+  /* Une partie ou une journée : stroke play brut, le moins de coups gagne */
+  const set = isD ? R.filter((x) => x.d === S.lb.slice(2)) : [round(S.lb)];
+  const L = cur()
+    .players.filter((p) => set.some((x) => mem(x).includes(p)))
+    .map((p) => {
+      const rs = set.filter((x) => mem(x).includes(p)),
+        cs = rs.map((x) => card(x.id, p.id)),
+        t = stats(cs);
+      return {
+        p,
+        t,
+        c: cs[0],
+        r: rs[0],
+        ok: t.full.length > 0,
+        val: t.diff,
+        brut: t.tot,
+      };
+    });
   const done = L.filter((x) => x.ok).sort((a, b) => a.val - b.val),
     live = L.filter((x) => !x.ok && x.t.n).sort((a, b) => a.val - b.val || b.t.n - a.t.n),
     none = L.filter((x) => !x.t.n);
   const li = (x, rk, i) =>
-    `<li${i === 0 ? ' class="first"' : ''}><button id="o-${esc(x.p.id)}" data-a="open" data-v="${esc(x.p.id)}" aria-expanded="${S.open === x.p.id && !all}"${all ? ' disabled style="opacity:1"' : ''}><span>${rk}</span><span><b>${esc(x.p.n)}</b><br><small>${all ? x.t.full.length + (x.t.full.length > 1 ? ' parties complètes' : ' partie complète') : x.t.n === 18 ? '18 trous' : 'après ' + x.t.n + (x.t.n > 1 ? ' trous' : ' trou')}</small></span><span class="mut">${sg(x.val)}</span><span>${f1(x.brut)}</span></button>${S.open === x.p.id && !all ? cardTable(x.c, x.r) : ''}</li>`;
+    `<li${i === 0 ? ' class="first"' : ''}><button id="o-${esc(x.p.id)}" data-a="open" data-v="${esc(x.p.id)}" aria-expanded="${S.open === x.p.id}"><span>${rk}</span><span><b>${esc(x.p.n)}</b><br><small>${x.t.n === 18 ? '18 trous' : 'après ' + x.t.n + (x.t.n > 1 ? ' trous' : ' trou')}</small></span><span class="mut">${sg(x.val)}</span><span>${f1(x.brut)}</span></button>${S.open === x.p.id ? cardTable(x.c, x.r) : ''}</li>`;
   const head = done.length
     ? (() => {
         const w = done.filter((x) => x.val === done[0].val);
         return (
           w.map((x) => esc(x.p.n)).join(' et ') +
-          (all || live.length ? ' en tête' : w.length > 1 ? ' gagnent' : ' gagne') +
-          (all ? ' au général' : '') +
+          (live.length ? ' en tête' : w.length > 1 ? ' gagnent' : ' gagne') +
           ', ' +
           sg(done[0].val)
         );
       })()
     : 'Partie en cours';
-  return `<section><h1>${head}</h1><p>Stroke play brut : le moins de coups gagne. ${all ? 'Moyenne des parties complètes.' : 'Il faut avoir rempli les 18 trous pour être classé.'}</p><label for="lb">Classement de<select id="lb" data-c="lb">${opts([['all', 'Toutes les parties'], ...days.map((d) => ['d:' + d, 'Journée du ' + fd(d)]), ...R.map((x) => [x.id, rName(x)])], S.lb)}</select></label></section>
+  return `<section><h1>${head}</h1><p>Stroke play brut : le moins de coups gagne. Il faut avoir rempli les 18 trous pour être classé.</p>${choix}</section>
 ${
   done.length
-    ? `<section><h2>${all ? 'Classement général' : 'Classés'}</h2><ol class="lead">${done
+    ? `<section><h2>Classés</h2><ol class="lead">${done
         .map((x, i) => {
           const k = done.findIndex((y) => y.val === x.val);
           return li(x, k + 1 + (done.filter((y) => y.val === x.val).length > 1 ? '=' : ''), i);
         })
-        .join('')}</ol>${all ? '' : '<small>Touchez un joueur pour voir sa carte.</small>'}</section>`
+        .join('')}</ol><small>Touchez un joueur pour voir sa carte.</small></section>`
     : ''
 }
-${live.length && !all ? `<section><h2>Encore sur le parcours</h2><ol class="lead">${live.map((x) => li(x, '–')).join('')}</ol></section>` : ''}
+${live.length ? `<section><h2>Encore sur le parcours</h2><ol class="lead">${live.map((x) => li(x, '–')).join('')}</ol></section>` : ''}
 ${none.length ? `<p class="mut">Carte vide : ${none.map((x) => esc(x.p.n)).join(', ')}.</p>` : ''}`;
+}
+
+/* Le même classement général côté capitaine, avec tout le détail */
+function vRegularite() {
+  const { classes: C, attente: A } = classement();
+  return `<section><h2>Classement au plus régulier</h2>${
+    C.length
+      ? `<div class="scroll"><table style="min-width:640px"><thead><tr><th>Place</th><th>Joueur</th><th>Total</th><th>Écart moyen au par</th><th>Variation</th><th>Meilleure partie</th><th>Moins bonne</th><th>Parties</th></tr></thead><tbody>${C.map((x) => `<tr><td>${place(x)}</td><td><b>${esc(x.p.n)}</b></td><td><b>${sg(x.val)}</b></td><td>${sg(x.moy)}</td><td>± ${f1(x.ecart)}</td><td>${sg(x.best)}</td><td>${sg(x.worst)}</td><td>${x.t.full.length}</td></tr>`).join('')}</tbody></table></div><small>Total : écart moyen au par plus variation. Le plus petit est devant. Seules les parties de 18 trous comptent.</small>`
+      : ''
+  }${attente(A)}</section>`;
 }
 
 export function vCap() {
@@ -206,6 +249,7 @@ export function vCap() {
   });
   return `<section><h1>${L.length > 1 ? esc(last.p.n) + ' est le plus en difficulté' : 'Forme de ' + esc(last.p.n)}</h1><p>Coups par rapport au par, ramenés à 18 trous, sur ${R.length > 1 ? 'les ' + R.length + ' parties' : 'une partie'}. Moyenne de l'équipe : <b>${sg(M.rate)}</b>.</p>
 <div class="bars">${L.map((x, i) => `<button id="f-${esc(x.p.id)}" data-a="focus" data-v="${esc(x.p.id)}" class="${i === L.length - 1 && i ? 'low' : ''}" title="${esc(x.p.n)} : ${sg(x.t.v.rate)}, ${x.t.n} trous joués"><span>${esc(x.p.n)}</span><i style="width:${(Math.max(0, x.t.v.rate) / max) * 100}%"></i><em>${sg(x.t.v.rate)}</em></button>`).join('')}</div><small>Touchez un joueur pour ouvrir sa fiche.</small></section>
+${vRegularite()}
 <section><h2>Qui est fort, qui est faible, et où</h2><div class="scroll"><table style="min-width:640px"><thead><tr><th>Joueur</th>${['Brut moyen', 'Fairways', 'Greens', 'Putts', 'Up & down', 'Bunkers sauvés'].map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${L.map(
     (x) =>
       `<tr><td><b>${esc(x.p.n)}</b></td>${ST.map(([k, , f], i) => {
@@ -215,7 +259,7 @@ export function vCap() {
   ).join(
     '',
   )}</tbody></table></div><small>▲ meilleur de l'équipe, ▼ moins bon. Brut moyen : parties de 18 trous seulement.</small></section>
-<details><summary>Comment les stats sont calculées</summary><p><b>Green en régulation</b> : green atteint avec au moins deux coups d'avance sur le par (score moins putts). <b>Up & down</b> : green manqué, mais par ou mieux quand même. <b>Fairways</b> : par 4 et par 5 seulement. <b>Bunker sauvé</b> : une sortie et un putt au maximum.</p></details>`;
+<details><summary>Comment les stats sont calculées</summary><p><b>Classement au plus régulier</b> : la variation dit de combien de coups les parties d'un joueur s'éloignent en moyenne de son propre niveau. Exemple : deux parties à +10 et +14 donnent +12 en moyenne, une variation de 2, donc un total de +14. <b>Green en régulation</b> : green atteint avec au moins deux coups d'avance sur le par (score moins putts). <b>Up & down</b> : green manqué, mais par ou mieux quand même. <b>Fairways</b> : par 4 et par 5 seulement. <b>Bunker sauvé</b> : une sortie et un putt au maximum.</p></details>`;
 }
 
 export const opp = (r, id) =>

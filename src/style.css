@@ -566,3 +566,15 @@ header a:not([aria-current]) {
 .login {
   max-width: 420px;
 }
+.lead.simple li > div {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 4px;
+}
+.lead.simple li > div > :first-child,
+.lead.simple li > div > :last-child {
+  font-size: 22px;
+  font-weight: 800;
+}

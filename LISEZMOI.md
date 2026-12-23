@@ -60,4 +60,4 @@ Il est dans `public/front/`, séparé de l'app : il ne lit et n'écrit rien dans
 | `public/sw.js` | Réouverture sans réseau |
 | `supabase/schema.sql` | Tables et droits d'accès |
 
-Le classement se trouve dans `vClass` (`src/vues.js`). Les longueurs du parcours viennent de GolfPass et restent à vérifier avec la carte papier du club.
+Le classement général (le plus régulier par rapport au par) est calculé par `classement` dans `src/stats.js`. Il s'affiche en version simple dans l'onglet Classement et en détail dans l'onglet Capitaine. Une partie ou une journée se classe au stroke play brut (`vClass`, dans `src/vues.js`). Les longueurs du parcours viennent de GolfPass et restent à vérifier avec la carte papier du club.

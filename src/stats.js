@@ -1,7 +1,7 @@
 /* Calcul des statistiques et du résultat des parties */
 import { H } from './parcours.js';
 import { esc, f1, pc } from './outils.js';
-import { round, mem, card, and } from './etat.js';
+import { round, mem, card, and, of, team } from './etat.js';
 
 export function stats(list) {
   const t = {
@@ -85,6 +85,38 @@ export const ST = [
   ['ud', 'Up & down réussis', pc, 1],
   ['ss', 'Sorties de bunker sauvées', pc, 1],
 ];
+
+/* Classement général : le plus régulier par rapport au par.
+   moy   : écart moyen au par sur les parties de 18 trous
+   ecart : de combien de coups ses parties s'éloignent en moyenne de cette moyenne
+   val   : moy + ecart, le plus petit est devant. Même valeur = même place, sans départage. */
+export const PARTIES_MIN = 2; // une seule partie ne dit rien de la régularité
+
+export function classement() {
+  const L = team().map((p) => {
+    const t = stats(of(p.id).map((r) => card(r.id, p.id))),
+      d = t.full.map((x) => x.diff),
+      mean = (a) => Math.round((a.reduce((x, y) => x + y, 0) / a.length) * 10) / 10;
+    if (d.length < PARTIES_MIN) return { p, t };
+    const moy = mean(d),
+      ecart = mean(d.map((x) => Math.abs(x - moy)));
+    return {
+      p,
+      t,
+      moy,
+      ecart,
+      val: Math.round((moy + ecart) * 10) / 10,
+      best: Math.min(...d),
+      worst: Math.max(...d),
+    };
+  });
+  const classes = L.filter((x) => x.val != null).sort((a, b) => a.val - b.val);
+  for (const x of classes) {
+    x.rang = classes.findIndex((y) => y.val === x.val) + 1;
+    x.egal = classes.filter((y) => y.val === x.val).length > 1;
+  }
+  return { classes, attente: L.filter((x) => x.val == null) };
+}
 
 /* Résultat d'une partie : total, trous gagnés, vainqueur */
 export const res = (r) => {
