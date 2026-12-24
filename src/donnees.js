@@ -2,7 +2,7 @@
    et tout ce qui les modifie : saisie, envoi, gardé sur le téléphone sans réseau. */
 import * as base from './base.js';
 import { FB, PARCOURS } from './parcours.js';
-import { exemple, simuler } from './exemple.js';
+import { exemple, simuler, avancer } from './exemple.js';
 
 export const D = { joueurs: [], parties: [], cartes: {}, moi: null, demo: false };
 let compte = null, // compte Supabase connecté
@@ -37,31 +37,52 @@ const VIDE = { s: null, p: null, f: null, b: 0, g: null };
 /* La carte d'un joueur : 18 trous, avec les pars de la partie */
 export function carteDe(partie, joueur) {
   const l =
-      D.demo && partie.direct && joueur !== D.moi
-        ? simuler(joueur, D.cartes[cle(partie.id, D.moi)])
-        : D.cartes[cle(partie.id, joueur)],
+      D.demo && partie.auto
+        ? avancer(joueur, partie)
+        : D.demo && partie.direct && joueur !== D.moi
+          ? simuler(joueur, D.cartes[cle(partie.id, D.moi)])
+          : D.cartes[cle(partie.id, joueur)],
     c = FB.map((_, i) => ({ ...VIDE, ...l?.trous[i + 1] }));
   c.pars = partie.pars;
   c.partie = partie;
   c.finie = l?.finie_le ?? null;
+  c.la = !!l || partie.cree_par === joueur; // a démarré la partie, ou l'a acceptée
   return c;
 }
 const recent = (a, b) => (a.jour !== b.jour ? (a.jour < b.jour ? 1 : -1) : a.cree_le < b.cree_le ? 1 : -1);
 export const parties = () => [...D.parties].sort(recent);
 const miennes = () => parties().filter((p) => p.joueurs.includes(D.moi));
-/* Ma partie en cours : la dernière d'aujourd'hui ou d'hier, si je ne l'ai pas finie */
+/* Ma partie en cours : la dernière d'aujourd'hui ou d'hier que j'ai démarrée, acceptée ou remplie,
+   si je ne l'ai pas finie */
 const hier = () => {
   const d = new Date();
   d.setDate(d.getDate() - 1);
   return jourLocal(d);
 };
 export function courante() {
-  const p = miennes().find((x) => x.jour >= hier());
+  const touchee = (x) => Date.parse(D.cartes[cle(x.id, D.moi)]?.maj_le ?? x.cree_le),
+    p = miennes()
+      .filter((x) => x.jour >= hier() && carteDe(x, D.moi).la)
+      .sort((a, b) => touchee(b) - touchee(a))[0];
   return p && !carteDe(p, D.moi).finie ? p : null;
 }
 export const derniereFinie = () => miennes().find((p) => carteDe(p, D.moi).finie) || null;
 /* Ma dernière partie, si elle est récente et que quelqu'un joue encore */
 export const enJeu = (p) => p.jour >= hier() && p.joueurs.some((j) => !carteDe(p, j).finie);
+/* Les parties du jour où quelqu'un joue encore */
+export const enDirect = () => parties().filter((p) => p.jour === jourLocal() && enJeu(p));
+/* Une partie démarrée par un autre joueur, que je n'ai pas encore acceptée */
+export const invitation = () => enDirect().find((p) => p.joueurs.includes(D.moi) && !carteDe(p, D.moi).la) || null;
+/* Pour le capitaine : une partie vient de démarrer */
+export const depart = () => enDirect().find((p) => p.cree_par !== D.moi && !vues.includes(p.id)) || null;
+/* Notifications fermées sur ce téléphone */
+let vues = [];
+export const estVue = (p) => vues.includes(p.id);
+export function marquerVue(p) {
+  vues = [...vues, p.id].slice(-50);
+  if (!D.demo) memoire.ecrire('vues', vues);
+  prevenir();
+}
 export const commencee = (p, j) => carteDe(p, j).some((h) => h.s);
 export const supprimable = (p) =>
   p.cree_par === D.moi && !p.joueurs.some((j) => j !== D.moi && D.cartes[cle(p.id, j)]);
@@ -116,6 +137,8 @@ export function enregistrer(partie, carte, finie = false) {
   garder('carte ' + k, { type: 'carte', ligne });
   prevenir();
 }
+/* Accepter une invitation : ma carte, encore vide, part dans la base. Les autres voient que je suis là. */
+export const accepter = (partie) => enregistrer(partie, carteDe(partie, D.moi));
 export function supprimer(partie) {
   oublierPartie(partie.id);
   delete attente['partie ' + partie.id];
@@ -214,7 +237,7 @@ async function relire() {
     }
   }
   lecture = false;
-  if (qui === compte) suivre(D.coupe || D.parties.some(enJeu) ? 5000 : 20000);
+  if (qui === compte) suivre(D.coupe || D.parties.some(enJeu) ? 5000 : 10000);
 }
 export function etatDirect() {
   if (D.demo) return "Exemple : les scores des autres sont fictifs.";
@@ -286,6 +309,7 @@ export async function ouvrir() {
   D.demo = false;
   compte = id;
   attente = memoire.lire('attente') || {};
+  vues = memoire.lire('vues') || [];
   for (const x of Object.values(attente)) delete x.refus;
   localStorage.setItem('golf.compte', id);
   const copie = memoire.lire('cache');
@@ -338,10 +362,39 @@ export async function quitter() {
   compte = null;
   pret = false;
   attente = {};
+  vues = [];
   Object.assign(D, { joueurs: [], parties: [], cartes: {}, moi: null, demo: false, expiree: false, coupe: false, vuLe: null });
   if (!demo && base.configure) await base.sortir();
 }
-export function voirExemple() {
+/* Dans l'exemple, une partie démarre après 3 secondes : une invitation pour le joueur,
+   une partie à suivre pour le capitaine */
+export function voirExemple(capitaine) {
   Object.assign(D, exemple(), { demo: true });
+  vues = [];
   prevenir();
+  clearTimeout(suivi);
+  suivi = setTimeout(() => {
+    if (!D.demo || (!capitaine && courante())) return;
+    const p = {
+      id: 'exemple',
+      jour: jourLocal(),
+      parcours: PARCOURS,
+      pars: FB,
+      nb_trous: 18,
+      joueurs: capitaine ? ['x1', 'x2', 'x3'] : ['x1', D.moi, 'x2'],
+      cree_par: 'x1',
+      cree_le: new Date().toISOString(),
+      [capitaine ? 'auto' : 'direct']: true,
+    };
+    D.parties.push(p);
+    prevenir();
+    if (capitaine) battre(p);
+  }, 3000);
+}
+function battre(p) {
+  suivi = setTimeout(() => {
+    if (!D.demo) return;
+    prevenir();
+    if (enJeu(p)) battre(p);
+  }, 1000);
 }

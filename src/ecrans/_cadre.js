@@ -62,6 +62,21 @@ ECRANS._cadre = `
         </main>
       </sc-if>
     </div>
+    <sc-if value="{{ notif.ok }}">
+      <div class="notif" role="alert">
+        <div style="display: flex; align-items: center; gap: 12px">
+          <span aria-hidden="true" style="flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; background: {{ notif.ab }}; color: {{ notif.af }}">{{ notif.i }}</span>
+          <span style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+            <strong style="font-size: 17px; line-height: 1.25; overflow-wrap: anywhere">{{ notif.t }}</strong>
+            <span style="font-size: 14px; line-height: 1.35; color: #3B4C40">{{ notif.d }}</span>
+          </span>
+        </div>
+        <div style="display: flex; gap: 8px">
+          <button onClick="{{ notif.go }}" style="font-family: inherit; cursor: pointer; border: 0; flex: 2 1 0; min-width: 0; min-height: 48px; border-radius: 24px; background: #1D5430; color: #fff; font-size: 16px; font-weight: 600; padding: 4px 8px">{{ notif.b }}</button>
+          <button onClick="{{ notif.fermer }}" style="font-family: inherit; cursor: pointer; border: 0; flex: 1 1 0; min-width: 0; min-height: 48px; border-radius: 24px; background: #fff; color: #1D5430; font-size: 16px; font-weight: 600; padding: 4px 8px">{{ notif.x }}</button>
+        </div>
+      </div>
+    </sc-if>
     <sc-if value="{{ is.app }}" hint-placeholder-val="{{ false }}">
       <nav class="menu" aria-label="Menu">
         <sc-for list="{{ menu }}" as="t" hint-placeholder-count="4">

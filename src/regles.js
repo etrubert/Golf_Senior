@@ -246,7 +246,7 @@ const direct = (partie, moi, vu) => {
         n: nom(i),
         sc: n ? tot(c) : "–",
         d: n ? sg(ecartPar(c)) : "",
-        t: c.finie ? "Carte finie" : n + (n > 1 ? " trous" : " trou") + " sur " + nt,
+        t: c.finie ? "Carte finie" : !c.la && !n && !D.demo ? "Pas encore là" : n + (n > 1 ? " trous" : " trou") + " sur " + nt,
         on: i === vu,
         bg: i === vu ? G : "#fff",
         fg: i === vu ? "#fff" : INK,

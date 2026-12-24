@@ -9,6 +9,18 @@ export const configure = Boolean(url && key);
 export const REFUSE = '42501'; // Postgres : droit refusé
 export const DISPARU = '23503'; // Postgres : la partie n'existe plus
 
+/* On arrive ici par le lien reçu par e-mail ? À lire avant createClient, qui efface l'adresse.
+   On retient pour quel compte : le mot de passe d'un autre compte ne doit jamais être changé. */
+const RECUP = 'golf.recup';
+const lien = new URLSearchParams(location.hash.slice(1));
+export const lienPerdu = lien.has('error_code') || lien.has('error');
+if (lien.get('type') === 'recovery' && lien.get('access_token')) {
+  try {
+    const milieu = lien.get('access_token').split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    sessionStorage.setItem(RECUP, JSON.parse(atob(milieu)).sub);
+  } catch {}
+} else if (lienPerdu) history.replaceState(null, '', location.pathname + location.search);
+
 const sb = configure ? createClient(url, key, { auth: { storageKey: SESSION } }) : null;
 const delai = () => AbortSignal.timeout(20000);
 
@@ -30,7 +42,40 @@ export async function entrer(email, password) {
   return 'Connexion impossible. Vérifiez le réseau puis réessayez.';
 }
 
+/* Envoie l'e-mail avec le lien pour changer de mot de passe. Renvoie null si tout va bien, sinon le message. */
+export async function oublie(email) {
+  const { error } = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: location.origin + location.pathname });
+  if (!error) return null;
+  if (error.code === 'email_address_not_authorized') return "L'envoi d'e-mails n'est pas encore réglé dans Supabase. Prévenez le capitaine.";
+  if (error.status === 429) return "Trop de demandes. Attendez un peu avant d'en refaire une.";
+  if (error.code === 'email_address_invalid' || error.code === 'validation_failed') return 'Vérifiez votre adresse e-mail.';
+  if (isAuthRetryableFetchError(error) && !error.status) return 'Pas de réponse de Supabase. Vérifiez le réseau puis réessayez.';
+  return "L'e-mail n'a pas pu partir. Réessayez plus tard ou prévenez le capitaine.";
+}
+/* null : pas de changement en cours. true : on peut choisir le nouveau mot de passe. false : le lien n'a pas marché. */
+export async function recuperation() {
+  const id = sessionStorage.getItem(RECUP);
+  if (!id) return null;
+  const bon = (await session().catch(() => null)) === id;
+  if (!bon) finRecuperation();
+  return bon;
+}
+export const finRecuperation = () => sessionStorage.removeItem(RECUP);
+export async function changerMotDePasse(password) {
+  if (!(await recuperation())) return "Ce lien n'est plus valable. Demandez-en un nouveau.";
+  const { error } = await sb.auth.updateUser({ password });
+  if (!error) {
+    finRecuperation();
+    return null;
+  }
+  if (error.code === 'same_password') return "Choisissez un mot de passe différent de l'ancien.";
+  if (error.code === 'weak_password') return 'Ce mot de passe est trop simple. Ajoutez des lettres et des chiffres.';
+  if (isAuthRetryableFetchError(error)) return 'Pas de réponse de Supabase. Vérifiez le réseau puis réessayez.';
+  return "Le mot de passe n'a pas pu être changé. Demandez un nouveau lien.";
+}
+
 export async function sortir() {
+  finRecuperation();
   arreter();
   await sb.auth.signOut({ scope: 'local' }).catch(() => {});
   localStorage.removeItem(SESSION); // même sans réseau, le téléphone oublie le compte

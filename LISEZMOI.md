@@ -23,7 +23,22 @@ Ouvrir l'adresse affichée (en général http://localhost:5173). Pour l'instant 
 6. **Fermer les inscriptions** : Authentication > Sign In / Providers, désactiver « Allow new users to sign up ».
 7. Relancer `npm run dev`, puis se connecter avec son e-mail et son mot de passe.
 
-Mot de passe oublié : le capitaine en donne un nouveau. Dans SQL Editor, avec le bon e-mail et le nouveau mot de passe :
+### Mot de passe oublié
+
+Sur l'écran de connexion, le joueur écrit son e-mail et touche « Mot de passe oublié ? ». Il reçoit un lien qui rouvre l'app, où il choisit son nouveau mot de passe. Supabase l'enregistre aussitôt. À régler une seule fois dans Supabase :
+
+1. **Adresse de l'app** : Authentication > URL Configuration. Dans « Site URL », mettre l'adresse du site en ligne. Dans « Redirect URLs », ajouter cette même adresse et `http://localhost:5173/` pour les essais. Mettre le `/` à la fin.
+2. **Envoi des e-mails** : l'envoi fourni par Supabase n'écrit qu'aux membres du compte Supabase, 2 e-mails par heure au maximum. Pour écrire aux joueurs, ouvrir Authentication > Emails > SMTP Settings, activer « Custom SMTP » et remplir les informations d'un service d'envoi. Avec une adresse Gmail : serveur `smtp.gmail.com`, port `587`, l'adresse Gmail comme utilisateur et comme expéditeur, et un « mot de passe d'application » Google (il faut la validation en deux étapes). Ce mot de passe se colle dans Supabase seulement, jamais dans ce projet.
+3. **Texte en français** : Authentication > Emails > Templates > Reset Password. Objet : `Stats golf : nouveau mot de passe`. Texte :
+
+```html
+<h2>Nouveau mot de passe</h2>
+<p>Touchez ce lien pour choisir un nouveau mot de passe pour Stats golf :</p>
+<p><a href="{{ .ConfirmationURL }}">Choisir mon mot de passe</a></p>
+<p>Si vous n'avez rien demandé, ne faites rien.</p>
+```
+
+En secours, le capitaine peut donner un nouveau mot de passe dans SQL Editor, avec le bon e-mail :
 
 ```sql
 update auth.users
@@ -61,6 +76,7 @@ Ne pas supprimer le compte pour le recréer : le joueur serait séparé de ses a
 - **Chacun remplit sa carte** dans l'app, le capitaine aussi. Pour corriger la carte d'un autre, le capitaine passe par Table Editor dans Supabase. Ajouter ou retirer un joueur se fait aussi dans Supabase.
 - **Classement** : il faut au moins 2 parties de 18 trous complètes pour y entrer.
 - **En direct** : pendant une partie, l'onglet « Ma carte » montre les trois joueurs trou par trou. Chaque score part tout seul ; en plus du temps réel de Supabase, l'app relit la partie toutes les 5 secondes.
+- **Une partie démarre** : les joueurs choisis voient une notification dans l'app avec « Accepter et jouer ». Le capitaine en voit une aussi et suit la partie trou par trou dans l'onglet « Parties ». L'app doit être ouverte : fermée, elle affiche la notification à la réouverture.
 - **Le club** : dans la partie joueur, cet onglet compare la dernière partie de 18 trous de chacun à la vôtre et montre le classement général. Il se met à jour dès qu'une carte arrive dans Supabase.
 - **Sans réseau**, les scores restent sur le téléphone et partent au retour de la connexion. Le site en ligne se rouvre même sans réseau après une première visite (pas avec `npm run dev`).
 - **Offre gratuite de Supabase** : un projet presque inutilisé pendant 7 jours est mis en pause. Il se réactive depuis le tableau de bord avec « Resume project », pendant un an au maximum. À surveiller hors saison.

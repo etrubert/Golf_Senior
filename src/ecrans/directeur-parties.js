@@ -1,6 +1,15 @@
 import { ECRANS } from './_cadre.js';
+import { DIRECT } from './_direct.js';
 ECRANS["directeur-parties"] = `
   <sc-if value="{{ aucunePartie }}"><div style="background: #fff; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px"><p style="margin: 0; font-size: 15px; line-height: 1.45; color: #52645A">Aucune partie pour l'instant. Elles apparaîtront dès qu'un joueur en démarrera une.</p></div></sc-if>
+  <sc-if value="{{ plusieursDirects }}">
+  <div role="group" aria-label="Parties en direct" style="display: flex; flex-direction: column; gap: 8px">
+    <sc-for list="{{ directs }}" as="t" hint-placeholder-count="2">
+      <button aria-pressed="{{ t.on }}" onClick="{{ t.go }}" style="font-family: inherit; cursor: pointer; border: 0; min-height: 48px; border-radius: 18px; padding: 8px 14px; text-align: left; font-size: 15px; font-weight: 600; background: {{ t.bg }}; color: {{ t.fg }}">{{ t.l }}</button>
+    </sc-for>
+  </div>
+  </sc-if>
+  ${DIRECT}
   <div role="group" aria-label="Date" style="display: grid; grid-auto-flow: column; grid-auto-columns: minmax(calc(25% - 6px), 1fr); gap: 8px; overflow-x: auto; scrollbar-width: none; border-radius: 18px; flex: 0 0 auto">
     <sc-for list="{{ dates }}" as="t" hint-placeholder-count="4">
       <button aria-pressed="{{ t.on }}" onClick="{{ t.go }}" style="font-family: inherit; cursor: pointer; border: 0; min-height: 62px; border-radius: 18px; background: {{ t.bg }}; color: {{ t.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center">

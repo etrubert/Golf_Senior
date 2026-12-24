@@ -1,7 +1,7 @@
 /* L'application : ce que chaque bouton fait et ce que chaque écran affiche */
 import { DCLogic } from "./moteur.js";
 import { FB, MT } from "./parcours.js";
-import { configure, entrer } from "./base.js";
+import { configure, entrer, oublie, recuperation, changerMotDePasse, lienPerdu, sortir } from "./base.js";
 import * as R from "./donnees.js";
 import {
   J, SAISON, DERN, G, L, M, INK, MUT, f1, pc, sg, et, moy, tot, estGir, bunkerOk, girOk, propre, ST, LONG,
@@ -26,6 +26,8 @@ export class Component extends DCLogic {
     role: lireRole() || "joueur",
     mail: "",
     pw: "",
+    pw2: "",
+    mdp: null,
     per: "saison",
     st: "gir",
     sens: 1,
@@ -39,7 +41,46 @@ export class Component extends DCLogic {
     this.setState({ occupe: configure });
     if (!configure)
       return this.setState({ msg: "Supabase n'est pas relié : voir LISEZMOI.md." });
-    this.entrerSi(await R.ouvrir());
+    const perdu = "Ce lien n'est plus valable. Touchez « Mot de passe oublié ? » pour en recevoir un nouveau.",
+      recup = await recuperation();
+    if (recup) return this.setState({ occupe: false, mdp: "choisir" });
+    if (recup === false) return this.setState({ occupe: false, msg: perdu });
+    const r = await R.ouvrir();
+    this.entrerSi(r);
+    if (lienPerdu && r === "connexion") this.setState({ msg: perdu });
+  }
+  /* Mot de passe oublié : l'e-mail part, puis son lien rouvre l'app sur « Nouveau mot de passe » */
+  async oubli() {
+    const { mail, occupe } = this.state;
+    if (occupe) return;
+    if (!configure) return this.setState({ msg: "Supabase n'est pas relié : voir LISEZMOI.md." });
+    if (!/.+@.+/.test(mail)) return this.setState({ msg: "Écrivez d'abord votre adresse e-mail, puis touchez « Mot de passe oublié ? »." });
+    this.setState({ occupe: true, msg: "" });
+    const erreur = await oublie(mail);
+    this.setState({
+      occupe: false,
+      bien: !erreur,
+      msg: erreur ?? "Si cette adresse a un compte, un e-mail vient de partir. Ouvrez son lien pour choisir un nouveau mot de passe. Regardez aussi dans les indésirables.",
+    });
+  }
+  async changer() {
+    const { pw, pw2, occupe } = this.state;
+    if (occupe) return;
+    if (pw.length < 8) return this.setState({ msg: "Il faut au moins 8 caractères." });
+    if (pw !== pw2) return this.setState({ msg: "Les deux mots de passe ne sont pas pareils." });
+    this.setState({ occupe: true, msg: "" });
+    const erreur = await changerMotDePasse(pw);
+    this.setState(erreur ? { occupe: false, msg: erreur } : { occupe: false, mdp: "fait", pw: "", pw2: "" });
+  }
+  async apresMdp() {
+    this.setState({ occupe: true });
+    const r = await R.ouvrir();
+    this.setState({ mdp: null });
+    this.entrerSi(r);
+  }
+  async annulerMdp() {
+    await sortir();
+    this.setState({ mdp: null, pw: "", pw2: "", msg: "" });
   }
   entrerSi(r) {
     if (r === "ok") {
@@ -60,12 +101,13 @@ export class Component extends DCLogic {
     return D.demo || D.joueurs.find((j) => j.id === D.moi)?.role === "directeur";
   }
   entrerLibre() {
-    R.voirExemple();
+    R.voirExemple(this.state.role === "admin");
     this.aller(this.state.role === "admin" ? "accueil" : "joueur", { pw: "", msg: "" });
   }
   async connexion() {
     const { mail, pw, role, occupe } = this.state;
     if (occupe) return;
+    this.setState({ bien: false });
     if (ENTREE_LIBRE && !(mail.trim() && pw)) return this.entrerLibre();
     if (!configure) return this.setState({ msg: "Supabase n'est pas relié : voir LISEZMOI.md." });
     if (!/.+@.+/.test(mail)) return this.setState({ msg: "Vérifiez votre adresse e-mail." });
@@ -81,7 +123,7 @@ export class Component extends DCLogic {
   async sortir() {
     if (!R.toutEnvoye() && !this.state.sortie)
       return this.setState({ sortie: true });
-    this.aller("connexion", { msg: "", pw: "", sortie: false, adv: [], foc: null, qui: null, jour: null, trou: null, finId: null, vueClub: null, ouvert: null });
+    this.aller("connexion", { msg: "", pw: "", sortie: false, adv: [], foc: null, qui: null, jour: null, trou: null, finId: null, vueClub: null, ouvert: null, suivi: null, vu: null });
     await R.quitter();
   }
   /* Après chaque changement des données : la session a-t-elle expiré ? */
@@ -219,10 +261,52 @@ export class Component extends DCLogic {
           ["club", "Le club"],
         ];
     const act = e === "nouvelle" || e === "fin" ? "joueur" : e;
-    const suivie = surFin ? resumee : e === "carte" ? partie : null,
-      vu = suivie?.joueurs.includes(S.vu) && J[S.vu] ? S.vu : moi,
-      dir = suivie && (!surFin || manque.length) ? direct(suivie, moi, vu) : null,
+    /* Le capitaine suit une partie du jour ; celle qu'il a ouverte reste affichée une fois finie */
+    const directs = e === "parties" ? toutes.filter((p) => p.id === S.suivi || R.enDirect().includes(p)) : [];
+    const suivie = surFin ? resumee : e === "carte" ? partie : (directs.find((p) => p.id === S.suivi) ?? directs[0] ?? null),
+      moiVu = e === "parties" ? null : moi,
+      vu = suivie?.joueurs.includes(S.vu) && J[S.vu] ? S.vu : (moiVu ?? suivie?.joueurs.find((i) => J[i])),
+      dir = suivie && (!surFin || manque.length) ? direct(suivie, moiVu, vu) : null,
       cVu = suivie ? R.carteDe(suivie, vu) : c;
+    /* Une partie démarre : invitation pour ses joueurs, à suivre pour le capitaine */
+    const invit = R.invitation(),
+      dejaJoue = !!partie && n > 0,
+      depuis = (p) => J[p.cree_par]?.n ?? "Un joueur",
+      avecQui = (p) => nomsDe(p.joueurs.filter((i) => i !== moi && i !== p.cree_par)),
+      details = (p) => (avecQui(p) ? "Avec " + avecQui(p) + ", " : "") + p.nb_trous + " trous.",
+      accepter = () => {
+        const p = R.invitation();
+        if (!p) return;
+        R.accepter(p);
+        this.aller("saisie", { trou: 0, vu: null, confirme: false, adv: [] });
+      },
+      depart = adm ? R.depart() : null,
+      annonce = e === "depart" ? null : invit && !R.estVue(invit) ? invit : depart;
+    const notif = !annonce
+      ? {}
+      : {
+          ok: true,
+          ...(J[annonce.cree_par] ? vis(annonce.cree_par) : { i: "?", ab: L, af: INK }),
+          fermer: () => R.marquerVue(annonce),
+          ...(annonce === invit
+            ? {
+                t: depuis(annonce) + " vous invite à jouer",
+                d: dejaJoue ? "Finissez d'abord votre partie en cours." : details(annonce),
+                b: dejaJoue ? "Reprendre ma partie" : "Accepter et jouer",
+                x: "Plus tard",
+                go: dejaJoue ? () => this.aller("saisie", { trou: null }) : accepter,
+              }
+            : {
+                t: depuis(annonce) + " démarre une partie",
+                d: details(annonce),
+                b: "Voir en direct",
+                x: "Fermer",
+                go: () => {
+                  R.marquerVue(annonce);
+                  this.aller("parties", { suivi: annonce.id, vu: null, jour: null, qui: null });
+                },
+              }),
+        };
     /* Le club : mes coéquipiers face à moi */
     const cl = e === "club" ? leClub(moi) : null,
       ouvert = cl && J[S.ouvert]?.full.length ? S.ouvert : null,
@@ -231,6 +315,9 @@ export class Component extends DCLogic {
     return {
       note: R.etatEnvoi(),
       sortie: !!S.sortie,
+      notif,
+      plusieursDirects: directs.length > 1,
+      directs: directs.map((p) => ({ l: nomsDe(p.joueurs), ...on(p === suivie), go: () => set({ suivi: p.id, vu: null }) })),
       resterLa: () => set({ sortie: false }),
       zone: this.zone,
       is: {
@@ -394,7 +481,16 @@ export class Component extends DCLogic {
             supprimer: () => (S.suppr ? (set({ suppr: false, trou: null }), R.supprimer(partie)) : set({ suppr: true })),
             autre: !n && !R.supprimable(partie),
           }
-        : {
+        : invit && R.estVue(invit)
+          ? {
+              t: depuis(invit) + " vous invite à jouer",
+              d: details(invit),
+              b: "Accepter et jouer",
+              go: accepter,
+              autre: true,
+              fini: !!finie,
+            }
+          : {
             t: "Prêt à jouer ?",
             d: "Choisissez deux adversaires du club et c'est parti.",
             b: "Démarrer une partie",
@@ -590,7 +686,7 @@ export class Component extends DCLogic {
       detail: ouvert
         ? { q: table(J[ouvert].full[J[ouvert].full.length - 1]) }
         : dir
-        ? { t: vu === moi ? "Ma carte" : "Carte de " + J[vu].n, q: table(cVu).slice(0, suivie.nb_trous / 9) }
+        ? { t: vu === moiVu ? "Ma carte" : "Carte de " + J[vu].n, q: table(cVu).slice(0, suivie.nb_trous / 9) }
         : {},
       live: {
         tot: tot(c),
@@ -610,10 +706,19 @@ export class Component extends DCLogic {
     };
   }
   ecranConnexion(S) {
-    const set = (x) => this.setState(x);
+    const set = (x) => this.setState({ bien: false, ...x });
     return {
       zone: this.zone,
       is: { connexion: true },
+      cnx: { entrer: !S.mdp, choisir: S.mdp === "choisir", fait: S.mdp === "fait" },
+      pw2: S.pw2,
+      setPw2: (x) => set({ pw2: x.target.value }),
+      toucheMdp: (x) => x.key === "Enter" && this.changer(),
+      changer: () => this.changer(),
+      changerL: S.occupe ? "Enregistrement…" : "Enregistrer",
+      apresMdp: () => this.apresMdp(),
+      annulerMdp: () => this.annulerMdp(),
+      msgFg: S.bien ? "#1D5430" : "#B92C21",
       roles: [
         ["admin", "Capitaine"],
         ["joueur", "Joueur"],
@@ -630,7 +735,7 @@ export class Component extends DCLogic {
       voir: () => set({ voir: !S.voir }),
       voirL: S.voir ? "Masquer" : "Afficher",
       msg: S.msg,
-      oubli: () => set({ msg: "Demandez au capitaine de l'équipe de vous donner un nouveau mot de passe." }),
+      oubli: () => this.oubli(),
       occupe: !!S.occupe,
       entrerL: S.occupe ? "Connexion…" : ENTREE_LIBRE && !(S.mail.trim() && S.pw) ? "Entrer" : "Se connecter",
       entrer: () => this.connexion(),

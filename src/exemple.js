@@ -147,6 +147,16 @@ export function exemple() {
     joueurs = DATA.map((d, i) => ({ id: 'x' + i, nom: d.n, ordre: i, actif: true, role: 'joueur' }));
   return { joueurs, parties, cartes, moi: 'x0' };
 }
+/* Dans l'exemple, la partie que le capitaine suit avance toute seule, un trou toutes les 4 secondes */
+export function avancer(joueur, partie) {
+  const k = partie.joueurs.indexOf(joueur),
+    n = Math.floor((Date.now() - Date.parse(partie.cree_le) - k * 1300) / 4000),
+    t = lire(DATA[+joueur.slice(1)].c[2]);
+  return {
+    trous: Object.fromEntries(Object.entries(t).filter(([i]) => +i <= n)),
+    finie_le: n >= partie.nb_trous ? partie.jour : null,
+  };
+}
 /* Dans l'exemple, les adversaires avancent en même temps que vous */
 export function simuler(joueur, maCarte) {
   const t = lire(DATA[+joueur.slice(1)].c[2]);
