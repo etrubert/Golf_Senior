@@ -1,6 +1,6 @@
 /* Le cadre commun : en-tête, zone qui défile, menu du bas.
    {{> nom}} insère le fichier du même nom. */
-const ECRANS = {};
+export const ECRANS = {};
 ECRANS._cadre = `
   <div class="ecran" style="box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; background: #F3F6EE; color: #14261A; font-family: Lexend, system-ui, sans-serif; font-variant-numeric: tabular-nums">
     <div ref="{{ zone }}" style="flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; display: flex; flex-direction: column">
@@ -47,6 +47,7 @@ ECRANS._cadre = `
           </div>
         </header>
         <main class="contenu" style="display: flex; flex-direction: column; gap: 14px">
+          <sc-if value="{{ sortie }}"><div role="alert" style="background: #FBE3A0; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px"><p style="margin: 0; font-size: 16px; line-height: 1.4">Des scores ne sont pas encore envoyés. Ils partiront à votre prochaine connexion sur ce téléphone.</p><button onClick="{{ quitter }}" style="font-family: inherit; cursor: pointer; border: 0; background: none; color: #1D5430; min-height: 44px; font-size: 16px; font-weight: 600">Quitter quand même</button><button onClick="{{ resterLa }}" style="font-family: inherit; cursor: pointer; border: 0; background: none; color: #1D5430; min-height: 44px; font-size: 16px; font-weight: 600">Rester</button></div></sc-if>
           <sc-if value="{{ is.accueil }}" hint-placeholder-val="{{ false }}">{{> directeur-accueil}}</sc-if>
           <sc-if value="{{ is.stats }}" hint-placeholder-val="{{ false }}">{{> directeur-stats}}</sc-if>
           <sc-if value="{{ is.fiche }}" hint-placeholder-val="{{ false }}">{{> directeur-joueurs}}</sc-if>
@@ -55,6 +56,7 @@ ECRANS._cadre = `
           <sc-if value="{{ is.nouvelle }}" hint-placeholder-val="{{ false }}">{{> joueur-nouvelle-partie}}</sc-if>
           <sc-if value="{{ is.saisie }}" hint-placeholder-val="{{ false }}">{{> joueur-saisie}}</sc-if>
           <sc-if value="{{ is.carte }}" hint-placeholder-val="{{ false }}">{{> joueur-carte}}</sc-if>
+          <sc-if value="{{ is.club }}" hint-placeholder-val="{{ false }}">{{> joueur-club}}</sc-if>
           <sc-if value="{{ is.fin }}" hint-placeholder-val="{{ false }}">{{> joueur-fin}}</sc-if>
           <sc-if value="{{ is.vide }}" hint-placeholder-val="{{ false }}">{{> joueur-vide}}</sc-if>
         </main>

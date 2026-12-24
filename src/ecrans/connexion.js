@@ -1,3 +1,4 @@
+import { ECRANS } from './_cadre.js';
 ECRANS["connexion"] = `
   <div class="duo">
   <div class="scene scene-connexion">
@@ -65,15 +66,13 @@ ECRANS["connexion"] = `
   </div>
   <div class="panneau" style="display: flex; flex-direction: column; gap: 16px">
     <h2 style="margin: 0; font-size: 24px; font-weight: 700">Connexion</h2>
-    <sc-if value="{{ deuxRoles }}" hint-placeholder-val="{{ true }}">
-      <div role="group" style="display: flex; gap: 4px; background: #E4EBDB; border-radius: 24px; padding: 4px">
+          <div role="group" style="display: flex; gap: 4px; background: #E4EBDB; border-radius: 24px; padding: 4px">
         <sc-for list="{{ roles }}" as="t" hint-placeholder-count="2">
           <button aria-pressed="{{ t.on }}" onClick="{{ t.go }}" style="font-family: inherit; cursor: pointer; border: 0; flex: 1 1 0; min-height: 44px; border-radius: 22px; font-size: 15px; font-weight: 600; background: {{ t.bg }}; color: {{ t.fg }}">{{ t.l }}</button>
         </sc-for>
       </div>
-    </sc-if>
-    <label style="display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 600">E-mail<input type="email" autocomplete="off" value="{{ mail }}" onChange="{{ setMail }}" style="font-family: inherit; box-sizing: border-box; width: 100%; min-height: 52px; border: 1.5px solid #9FB0A3; border-radius: 14px; padding: 0 14px; font-size: 16px; background: #fff; color: #14261A"></label>
-    <label style="display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 600">Mot de passe<input type="{{ pwType }}" autocomplete="off" value="{{ pw }}" onChange="{{ setPw }}" style="font-family: inherit; box-sizing: border-box; width: 100%; min-height: 52px; border: 1.5px solid #9FB0A3; border-radius: 14px; padding: 0 14px; font-size: 16px; background: #fff; color: #14261A"></label>
+    <label style="display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 600">E-mail<input type="email" autocomplete="username" autocapitalize="none" onKeydown="{{ touche }}" value="{{ mail }}" onChange="{{ setMail }}" style="font-family: inherit; box-sizing: border-box; width: 100%; min-height: 52px; border: 1.5px solid #9FB0A3; border-radius: 14px; padding: 0 14px; font-size: 16px; background: #fff; color: #14261A"></label>
+    <label style="display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 600">Mot de passe<input type="{{ pwType }}" autocomplete="current-password" onKeydown="{{ touche }}" value="{{ pw }}" onChange="{{ setPw }}" style="font-family: inherit; box-sizing: border-box; width: 100%; min-height: 52px; border: 1.5px solid #9FB0A3; border-radius: 14px; padding: 0 14px; font-size: 16px; background: #fff; color: #14261A"></label>
     <div style="display: flex; justify-content: space-between; margin: -8px 0">
       <button onClick="{{ voir }}" style="font-family: inherit; cursor: pointer; border: 0; background: none; color: #1D5430; font-size: 15px; font-weight: 600; min-height: 44px; padding: 0">{{ voirL }}</button>
       <button onClick="{{ oubli }}" style="font-family: inherit; cursor: pointer; border: 0; background: none; color: #1D5430; font-size: 15px; font-weight: 600; min-height: 44px; padding: 0">Mot de passe oublié ?</button>
@@ -81,7 +80,8 @@ ECRANS["connexion"] = `
     <sc-if value="{{ msg }}" hint-placeholder-val="{{ false }}">
       <p role="status" style="margin: 0; font-size: 15px; line-height: 1.4; color: #B92C21; font-weight: 500">{{ msg }}</p>
     </sc-if>
-    <button onClick="{{ entrer }}" style="font-family: inherit; cursor: pointer; border: 0; min-height: 54px; border-radius: 27px; background: #1D5430; color: #fff; font-size: 17px; font-weight: 600; padding: 0 20px">Se connecter</button>
+    <button disabled="{{ occupe }}" onClick="{{ entrer }}" style="font-family: inherit; cursor: pointer; border: 0; min-height: 54px; border-radius: 27px; background: #1D5430; color: #fff; font-size: 17px; font-weight: 600; padding: 0 20px">{{ entrerL }}</button>
+    <sc-if value="{{ libre }}"><button onClick="{{ exemple }}" style="font-family: inherit; cursor: pointer; border: 0; background: none; color: #1D5430; min-height: 44px; font-size: 16px; font-weight: 600">Entrer sans compte</button></sc-if>
   </div>
   </div>
 `;

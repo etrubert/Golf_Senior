@@ -1,4 +1,11 @@
-/* Calculs : stats, green en régulation, bunker, résumé de partie */
+/* Calculs : stats, classement, green en régulation, bunker, résumé de partie */
+import { FB } from './parcours.js';
+import { D, carteDe, parties } from './donnees.js';
+
+/* Recalculés par calculer() à chaque changement des données, rangés par identifiant de joueur */
+export const J = {},
+  SAISON = {},
+  DERN = {};
 const G = "#1D5430",
   M = "#37793F",
   L = "#DDEBB6",
@@ -6,12 +13,6 @@ const G = "#1D5430",
   INK = "#14261A",
   MUT = "#52645A",
   RED = "#B92C21";
-const lire = (c) =>
-  FB.map((_, i) => {
-    const x = c.slice(i * 4, i * 4 + 4);
-    return { s: +x[0], p: +x[1], f: x[2] === "-" ? null : +x[2], b: +x[3] };
-  });
-const J = DATA.map((d, i) => ({ n: d.n, k: i, c: d.c.map(lire) }));
 const PAL = [
   ["#CFE3A0", "#1D4A28"],
   ["#FBDC8C", "#4A3505"],
@@ -59,6 +60,7 @@ function stats(cs) {
     g = 0,
     n = 0,
     pt = 0,
+    pn = 0,
     u = 0,
     ua = 0,
     b = 0,
@@ -68,10 +70,14 @@ function stats(cs) {
   for (const c of cs)
     c.forEach((h, i) => {
       if (!h.s) return;
-      const P = FB[i],
+      const P = c.pars[i],
         d = h.s - P;
-      pt += h.p || 0;
+      if (h.p != null) {
+        pt += h.p;
+        pn++;
+      }
       dist[d < 0 ? 0 : d < 2 ? d + 1 : 3]++;
+      by[P] ??= [0, 0];
       by[P][0]++;
       by[P][1] += h.s;
       if (P > 3 && h.f != null) {
@@ -92,12 +98,15 @@ function stats(cs) {
         if (h.b === 1) b++;
       }
     });
-  const q = (a, z) => (z ? a / z : null);
+  const q = (a, z) => (z ? a / z : null),
+    full = cs.filter((c) => c.every((h) => h.s));
   return {
-    avg: moy(cs.map(tot)),
+    avg: full.length ? moy(full.map(tot)) : null,
+    ec: full.length ? moy(full.map(ecartPar)) : null,
     fw: q(fw, fa),
     gir: q(g, n),
-    putt: pt / cs.length,
+    putt: pn ? (pt / pn) * 18 : null,
+    pt: pn ? pt : null,
     ud: q(u, ua),
     ss: q(b, ba),
     dist,
@@ -109,7 +118,7 @@ const ST = [
   ["fw", "Fairways", pc, 1, "Balle sur le fairway au départ, sur les par 4 et par 5."],
   ["gir", "Greens", pc, 1, "Green touché avec deux coups d'avance sur le par."],
   ["putt", "Putts", f1, 0, "Nombre de putts sur 18 trous."],
-  ["ud", "Up & down", pc, 1, "Green manqué, mais par ou mieux quand même."],
+  ["ud", "Par sauvé green manqué", pc, 1, "Green manqué, mais par ou mieux quand même."],
   ["ss", "Bunkers", pc, 1, "Sortie de bunker suivie d'un seul putt au maximum."],
 ];
 const LONG = {
@@ -117,12 +126,43 @@ const LONG = {
   fw: "Fairways touchés",
   gir: "Greens touchés",
   putt: "Putts par partie",
-  ud: "Up & down réussis",
+  ud: "Par sauvé green manqué",
   ss: "Bunkers sauvés",
 };
-const SAISON = J.map((j) => stats(j.c)),
-  DERN = J.map((j) => stats([j.c[3]]));
-const vals = (T, k) => T.map((t) => t[k]).filter((v) => v != null);
+const vider = (o) => Object.keys(o).forEach((k) => delete o[k]);
+const ecartPar = (c) => c.reduce((a, h, i) => a + (h.s ? h.s - c.pars[i] : 0), 0);
+const arrondi = (x) => Math.round(x * 10) / 10;
+/* Classement général : le plus régulier par rapport au par (même règle que la vue "classement" de Supabase).
+   écart moyen au par + variation d'une partie à l'autre, sur les parties de 18 trous. Le plus petit est devant. */
+const PARTIES_MIN = 2;
+const regulier = (cs) => {
+  if (cs.length < PARTIES_MIN) return null;
+  const e = cs.map(ecartPar),
+    m = arrondi(moy(e));
+  return arrondi(m + arrondi(moy(e.map((x) => Math.abs(x - m)))));
+};
+function calculer() {
+  [J, SAISON, DERN].forEach(vider);
+  const P = parties().reverse();
+  [...D.joueurs]
+    .sort((a, b) => a.ordre - b.ordre || (a.id < b.id ? -1 : 1))
+    .forEach((x, k) => {
+      const c = P.filter((p) => p.joueurs.includes(x.id))
+          .map((p) => carteDe(p, x.id))
+          .filter((l) => l.some((h) => h.s)),
+        full = c.filter((l) => l.every((h) => h.s));
+      J[x.id] = { n: x.nom, k, actif: x.actif, role: x.role, c, full };
+      SAISON[x.id] = { ...stats(c), val: regulier(full) };
+      const d = full.slice(-1);
+      DERN[x.id] = { ...stats(d), val: d.length ? ecartPar(d[0]) : null };
+    });
+}
+/* L'équipe : un capitaine qui ne joue pas n'y apparaît pas */
+const equipe = () => Object.keys(J).filter((i) => J[i].actif && (J[i].role === "joueur" || J[i].c.length)).sort((a, b) => J[a].k - J[b].k);
+const vals = (T, k) =>
+  equipe()
+    .map((i) => T[i][k])
+    .filter((v) => v != null);
 const pos = (T, s, v) => {
   const a = vals(T, s[0]),
     lo = Math.min(...a),
@@ -132,12 +172,12 @@ const pos = (T, s, v) => {
 };
 const best = (T, s) => (s[3] ? Math.max : Math.min)(...vals(T, s[0])),
   worst = (T, s) => (s[3] ? Math.min : Math.max)(...vals(T, s[0]));
-const rang = (T, i) => 1 + T.filter((t) => t.avg < T[i].avg).length;
+const rang = (T, i) => 1 + equipe().filter((j) => T[j].val != null && T[j].val < T[i].val).length;
 const vis = (i) => ({
   n: J[i].n,
-  i: J[i].n === "Jean-Claude" ? "JC" : J[i].n.slice(0, 2),
-  ab: PAL[i % 5][0],
-  af: PAL[i % 5][1],
+  i: /[ -]./.test(J[i].n) ? J[i].n.split(/[ -]+/).map((x) => x[0]).join("").slice(0, 2) : J[i].n.slice(0, 2),
+  ab: PAL[J[i].k % 5][0],
+  af: PAL[J[i].k % 5][1],
 });
 const ecart = (T, i) =>
   ST.slice(1)
@@ -152,8 +192,9 @@ const ecart = (T, i) =>
     .filter(Boolean)
     .sort((a, b) => b.z - a.z);
 const tend = (i) => {
-  const t = J[i].c.map(tot),
-    d = t[3] - moy(t.slice(0, 3));
+  const t = J[i].full.map(tot);
+  if (t.length < 2) return [0, t.length ? "Une partie complète" : "Pas encore de partie complète"];
+  const d = t[t.length - 1] - moy(t.slice(0, -1));
   return [d, Math.abs(d) < 0.5 ? "Stable" : d < 0 ? "En progrès" : "En baisse"];
 };
 const table = (c) =>
@@ -164,17 +205,20 @@ const table = (c) =>
     const l = c.slice(a, z);
     return {
       t,
-      par: FB.slice(a, z).reduce((x, y) => x + y, 0),
+      par: c.pars.slice(a, z).reduce((x, y) => x + y, 0),
       s: tot(l) || "–",
       p: l.some((h) => h.p != null) ? l.reduce((x, h) => x + (h.p || 0), 0) : "–",
       h: l.map((h, i) => {
-        const P = FB[a + i],
+        const P = c.pars[a + i],
           d = h.s - P;
         return {
           k: a + i + 1,
           par: P,
           s: h.s || "·",
           p: h.p ?? "·",
+          f: P < 4 ? "–" : h.f == null ? "·" : h.f ? "✓" : "✗",
+          g: !h.s || estGir(h, P) == null ? "·" : estGir(h, P) ? "✓" : "✗",
+          b: !h.s ? "·" : h.b === 1 ? "✓" : h.b === 2 ? "✗" : "–",
           r: h.s && d < 0 ? "50%" : "3px",
           bd:
             !h.s || d === 0
@@ -188,13 +232,59 @@ const table = (c) =>
       }),
     };
   });
+/* Les cartes de tous les joueurs d'une partie, côte à côte */
+const direct = (partie, moi, vu) => {
+  const l = [moi, ...partie.joueurs.filter((i) => i !== moi)].filter((i) => J[i]).map((i) => ({ i, c: carteDe(partie, i) })),
+    nt = partie.nb_trous,
+    nom = (i) => (i === moi ? "Vous" : J[i].n);
+  return {
+    js: l.map(({ i, c }) => {
+      const n = c.filter((h) => h.s).length;
+      return {
+        ...vis(i),
+        id: i,
+        n: nom(i),
+        sc: n ? tot(c) : "–",
+        d: n ? sg(ecartPar(c)) : "",
+        t: c.finie ? "Carte finie" : n + (n > 1 ? " trous" : " trou") + " sur " + nt,
+        on: i === vu,
+        bg: i === vu ? G : "#fff",
+        fg: i === vu ? "#fff" : INK,
+      };
+    }),
+    q: [0, 9].slice(0, nt / 9).map((a) => ({
+      t: a ? "Ret." : "Aller",
+      par: partie.pars.slice(a, a + 9).reduce((x, y) => x + y, 0),
+      h: partie.pars.slice(a, a + 9).map((par, k) => ({ k: a + k + 1, par })),
+      l: l.map(({ i, c }) => ({
+        n: nom(i),
+        t: tot(c.slice(a, a + 9)) || "–",
+        c: c.slice(a, a + 9).map((h, k) => {
+          const s = l.map((x) => x.c[a + k].s),
+            seul = s.every(Boolean) && h.s === Math.min(...s) && s.filter((x) => x === h.s).length === 1;
+          return { s: h.s || "·", bg: seul ? "#C3DD8B" : "transparent", w: seul ? 700 : 400 };
+        }),
+      })),
+    })),
+  };
+};
+const enDate = (j) => new Date(j + "T12:00");
+const dateLongue = (j) => enDate(j).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }),
+  dateCourte = (j) => enDate(j).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }),
+  moisCourt = (j) => enDate(j).toLocaleDateString("fr-FR", { month: "short" });
 const fiche = (i) => {
   const T = SAISON,
     t = T[i],
     e = ecart(T, i),
     [d, w] = tend(i),
-    tt = J[i].c.map(tot),
-    dm = Math.max(...t.dist),
+    full = J[i].full,
+    tt = full.map(tot),
+    der = full.slice(-5),
+    lo = Math.min(...der.map(ecartPar)),
+    hi = Math.max(...der.map(ecartPar)),
+    fin = full[full.length - 1],
+    ou = (v, g) => (v == null ? "–" : g(v)),
+    dm = Math.max(1, ...t.dist),
     nm = (l) => l.map((x) => LONG[x.s[0]].toLowerCase()).join(", "),
     cap = (x) => x[0].toUpperCase() + x.slice(1);
   const good = e.filter((x) => x.z > 0.3).slice(0, 2),
@@ -204,27 +294,35 @@ const fiche = (i) => {
       .reverse();
   return {
     ...vis(i),
-    rk: rg(rang(T, i)),
-    sc: f1(t.avg),
-    d: sg(t.avg - 72),
-    putt: f1(t.putt),
-    min: Math.min(...tt),
-    last: tt[3],
-    lastD: sg(tt[3] - 72),
+    rk: t.val == null ? "–" : rg(rang(T, i)),
+    sur: t.val == null ? "2 parties pour être classé" : "sur " + vals(T, "val").length,
+    sc: ou(t.avg, f1),
+    d: ou(t.ec, sg),
+    putt: ou(t.putt, f1),
+    min: tt.length ? Math.min(...tt) : "–",
+    np: tt.length ? "en " + tt.length + (tt.length > 1 ? " parties" : " partie") : "pas encore",
+    nb: t.dist.reduce((x, y) => x + y, 0),
+    aBarres: der.length > 0,
+    aTrous: t.dist.some(Boolean),
+    lastL: fin ? "Votre partie du " + dateLongue(fin.partie.jour) : "Votre dernière partie complète",
+    last: fin ? tot(fin) : "–",
+    lastD: fin ? sg(ecartPar(fin)) + " par rapport au par" : "Pas encore de partie de 18 trous",
     tr:
       w === "Stable"
         ? "Stable sur sa dernière partie"
-        : w + " : " + f1(Math.abs(d)) + " coups de " + (d < 0 ? "moins" : "plus") + " que d'habitude",
+        : tt.length < 2
+          ? w
+          : w + " : " + f1(Math.abs(d)) + " coups de " + (d < 0 ? "moins" : "plus") + " que d'habitude",
     good: good.length ? cap(nm(good)) : "Aucun point fort marqué",
-    weak: weak.length ? cap(nm(weak)) : "Rien de marqué, niveau de l'équipe",
-    bars: tt.map((v, k) => ({
-      v,
-      d: sg(v - 72),
-      j: JOURS[k] + " déc.",
-      h: Math.max(3, (v - 72) * 4.6),
-      bg: k === 3 ? G : "#A9CF72",
+    weak: weak.length ? cap(nm(weak)) : "Rien de marqué",
+    bars: der.map((c, k) => ({
+      v: tot(c),
+      d: sg(ecartPar(c)),
+      j: dateCourte(c.partie.jour),
+      h: 14 + ((ecartPar(c) - lo) / (hi - lo || 1)) * 70,
+      bg: k === der.length - 1 ? G : "#A9CF72",
     })),
-    vs: ST.map((s) => {
+    vs: ST.filter((s) => t[s[0]] != null).map((s) => {
       const m = moy(vals(T, s[0])),
         v = t[s[0]];
       return { l: LONG[s[0]], v: s[2](v), m: s[2](m), p: pos(T, s, v), mp: pos(T, s, m), ball: "#fff", rim: G };
@@ -235,18 +333,26 @@ const fiche = (i) => {
       p: Math.max(2, (t.dist[k] / dm) * 100),
       bg: [G, M, "#A9CF72", "#E9B949"][k],
     })),
-    by: [3, 4, 5].map((p) => ({ l: "Par " + p, v: f1(t.by[p][1] / t.by[p][0]) })),
+    by: [3, 4, 5].map((p) => ({ l: "Par " + p, v: t.by[p][0] ? f1(t.by[p][1] / t.by[p][0]) : "–" })),
   };
 };
-const VIDE = () => FB.map(() => ({ s: null, p: null, f: null, b: 0 }));
 const COL = ["#1D5430", "#D9771E", "#2B78B8"];
-/* Fin de partie : tout est calculé à partir des trois cartes, sur les trous joués */
-const bilan = (live, adv, nt) => {
-  const ids = [0, ...adv],
-    cs = ids.map((i, k) => (k ? J[i].c[2].map((h, t) => (live[t].s ? h : {})) : live)),
-    jo = FB.map((_, t) => t).filter((t) => live[t].s),
+/* Fin de partie : tout est calculé à partir des vraies cartes, sur les trous remplis par tout le monde */
+const bilan = (partie) => {
+  const nt = partie.nb_trous,
+    FB = partie.pars,
+    ids = [D.moi, ...partie.joueurs.filter((i) => i !== D.moi && J[i])],
+    K = ids.map((_, k) => k),
+    vraies = ids.map((i) => carteDe(partie, i)),
+    jo = FB.map((_, t) => t).filter((t) => t < nt && vraies.every((c) => c[t].s)),
+    cs = vraies.map((c) => {
+      const l = c.map((h, t) => (jo.includes(t) ? h : {}));
+      l.pars = FB;
+      return l;
+    }),
+    live = cs[0],
     n = jo.length;
-  if (!n || adv.length < 2) return null;
+  if (!n || ids.length < 2) return null;
   const T = cs.map(tot),
     S1 = cs.map((c) => stats([c])),
     nom = (k) => (k ? J[ids[k]].n : "Vous"),
@@ -257,8 +363,8 @@ const bilan = (live, adv, nt) => {
     };
   const W = ids.map((_, k) => jo.filter((t) => gagne(t) === k).length),
     min = Math.min(...T),
-    win = [0, 1, 2].filter((k) => T[k] === min),
-    ord = [0, 1, 2].sort((a, b) => T[a] - T[b]),
+    win = K.filter((k) => T[k] === min),
+    ord = [...K].sort((a, b) => T[a] - T[b]),
     par = jo.reduce((a, t) => a + FB[t], 0),
     cp = (x) => x + (x > 1 ? " coups" : " coup");
   const cum = cs.map((c) => {
@@ -271,12 +377,10 @@ const bilan = (live, adv, nt) => {
     y = (v) => 12 + ((hi - v) / (hi - lo || 1)) * 126,
     x = (k) => (n > 1 ? 6 + (k * 278) / (n - 1) : 145);
   const titre =
-    win.length === 3
+    win.length === K.length
       ? "Égalité parfaite"
-      : win.length === 2
-        ? win[0] === 0
-          ? "Vous et " + nom(win[1]) + " à égalité"
-          : nom(win[0]) + " et " + nom(win[1]) + " à égalité"
+      : win.length > 1
+        ? et(win.map(nom)) + " à égalité"
         : win[0] === 0
           ? "Vous gagnez"
           : nom(win[0]) + " gagne";
@@ -291,7 +395,7 @@ const bilan = (live, adv, nt) => {
           " avec " +
           cp(e) +
           " d'avance sur " +
-          et([1, 2].filter((k) => T[ord[k]] === T[ord[1]]).map((k) => (ord[k] ? nom(ord[k]) : "vous"))) +
+          et(K.slice(1).filter((k) => T[ord[k]] === T[ord[1]]).map((k) => (ord[k] ? nom(ord[k]) : "vous"))) +
           ".",
   });
   if (win.length === 1) {
@@ -312,7 +416,7 @@ const bilan = (live, adv, nt) => {
     });
   }
   const mt = Math.max(...W);
-  r.push({ l: "Trous gagnés seul", v: [0, 1, 2].map((k) => nom(k) + " " + W[k]).join(", ") + "." });
+  r.push({ l: "Trous gagnés seul", v: K.map((k) => nom(k) + " " + W[k]).join(", ") + "." });
   const dm = Math.min(...jo.map((t) => live[t].s - FB[t])),
     bt = jo.filter((t) => live[t].s - FB[t] === dm);
   r.push({
@@ -327,9 +431,9 @@ const bilan = (live, adv, nt) => {
             et(bt.map((t) => t + 1)) +
             ".",
   });
-  const pu = S1.map((s) => s.putt);
-  if (live.every((h) => !h.s || h.p != null))
-    r.push({ l: "Au putting", v: [0, 1, 2].map((k) => nom(k) + " " + pu[k]).join(", ") + "." });
+  const pu = S1.map((s) => s.pt);
+  if (cs.every((c) => c.every((h) => !h.s || h.p != null)))
+    r.push({ l: "Au putting", v: K.map((k) => nom(k) + " " + pu[k]).join(", ") + "." });
   const lig = (l, v, f, hi) => {
       const a = v.filter((z) => z != null),
         b = (hi ? Math.max : Math.min)(...a),
@@ -347,7 +451,7 @@ const bilan = (live, adv, nt) => {
   const js = ids.map((i, k) => ({
     ...vis(i),
     vous: nom(k),
-    col: COL[k],
+    col: COL[k % COL.length],
     path:
       n > 1
         ? "M" + cum[k].map((v, m) => x(m).toFixed(1) + " " + (y(v) + (k - 1) * 1.5).toFixed(1)).join("L")
@@ -355,7 +459,7 @@ const bilan = (live, adv, nt) => {
   }));
   return {
     titre,
-    sous: (n === nt ? nt + " trous" : n + (n > 1 ? " trous joués" : " trou joué")) + ", par " + par,
+    sous: (n === nt ? nt + " trous" : n + (n > 1 ? " trous remplis par tous" : " trou rempli par tous")) + ", par " + par,
     js,
     podium: ord.map((k) => ({
       ...js[k],
@@ -379,11 +483,11 @@ const bilan = (live, adv, nt) => {
         t,
         par: FB.slice(a, z).reduce((u, v) => u + v, 0),
         h: FB.slice(a, z).map((p, i) => ({ k: a + i + 1, par: p })),
-        l: cs.map((c, k) => ({
+        l: vraies.map((c, k) => ({
           n: nom(k),
           t: tot(c.slice(a, z)) || "–",
           c: c.slice(a, z).map((h, i) => {
-            const g = h.s && gagne(a + i) === k;
+            const g = jo.includes(a + i) && gagne(a + i) === k;
             return { s: h.s || "·", bg: g ? "#C3DD8B" : "transparent", w: g ? 700 : 400 };
           }),
         })),
@@ -393,7 +497,7 @@ const bilan = (live, adv, nt) => {
       lig("Trous gagnés", W, id, 1),
       lig(
         "Putts",
-        S1.map((s, k) => (k || live.some((h) => h.p != null) ? s.putt : null)),
+        pu,
         id,
         0,
       ),
@@ -410,7 +514,7 @@ const bilan = (live, adv, nt) => {
         1,
       ),
       lig(
-        "Up & down",
+        "Par sauvé green manqué",
         S1.map((s) => s.ud),
         pc,
         1,
@@ -448,32 +552,84 @@ const bilan = (live, adv, nt) => {
     ],
   };
 };
-/* La partie finie, prête à envoyer : une carte par joueur, trou par trou (null = non rempli) */
-const exportPartie = (live, adv, nt) => ({
-  date: new Date().toISOString(),
-  parcours: "Golf de Fontainebleau",
-  trous: nt,
-  joueurs: [0, ...adv].map((i, k) => {
-    const c = (k ? J[i].c[2].map((h, t) => (live[t].s ? h : VIDE()[t])) : live).slice(0, nt),
-      j = c.filter((h) => h.s);
-    return {
-      nom: J[i].n,
-      trousJoues: j.length,
-      score: tot(c),
-      ecartAuPar: c.reduce((a, h, t) => a + (h.s ? h.s - FB[t] : 0), 0),
-      carte: c.map((h, t) => ({
-        trou: t + 1,
-        par: FB[t],
-        coups: h.s,
-        fairway: h.f == null ? null : !!h.f,
-        greenEnRegulation: estGir(h, FB[t]),
-        putts: h.p,
-        bunker: h.s ? ["non", "sauve", "rate"][h.b || 0] : null,
-      })),
-    };
-  }),
-});
+/* Le club : la dernière partie de chacun face à la mienne, le classement général et le joueur juste devant */
+const leClub = (moi) => {
+  const eq = equipe(),
+    cp = (x) => f1(x) + (x >= 2 ? " coups" : " coup"),
+    nb = (x, m) => x + " " + m + (x > 1 ? "s" : ""),
+    der = (i) => J[i].full[J[i].full.length - 1],
+    mien = der(moi) ? tot(der(moi)) : null;
+  const parties = eq
+    .filter((i) => i !== moi)
+    .map((i) => {
+      const c = der(i);
+      if (!c) return { ...vis(i), id: i, joue: false, sc: "–", s: Infinity, res: "Pas encore de partie de 18 trous" };
+      const s = tot(c),
+        e = c.map((h, t) => h.s - c.pars[t]),
+        n = (f) => e.filter(f).length,
+        eagles = n((d) => d < -1),
+        birdies = n((d) => d === -1),
+        bons = [eagles && nb(eagles, "eagle"), birdies && nb(birdies, "birdie")].filter(Boolean),
+        putts = c.every((h) => h.p != null) ? c.reduce((a, h) => a + h.p, 0) : null,
+        avant = J[i].full.slice(0, -1).map(tot);
+      return {
+        ...vis(i),
+        id: i,
+        joue: true,
+        s,
+        sc: s,
+        d: sg(ecartPar(c)),
+        j: dateCourte(c.partie.jour),
+        record: avant.length > 0 && s < Math.min(...avant),
+        res: [...(bons.length ? bons : [nb(n((d) => d === 0), "par")]), putts != null && nb(putts, "putt")].filter(Boolean).join(", "),
+        duel: mien == null ? "" : s < mien ? cp(mien - s) + " de mieux que vous" : s > mien ? "Vous l'avez battu de " + cp(s - mien) : "À égalité avec vous",
+        fg: mien != null && s < mien ? RED : G,
+      };
+    })
+    .sort((a, b) => a.s - b.s || J[a.id].k - J[b.id].k);
+  const T = SAISON,
+    ord = eq.filter((i) => T[i].val != null).sort((a, b) => T[a].val - T[b].val),
+    v = T[moi].val,
+    ecartAvec = (i) => cp(arrondi(Math.abs(T[i].val - v))),
+    devant = v == null ? null : ord.filter((i) => T[i].val < v).pop(),
+    derriere = v == null ? null : ord.find((i) => i !== moi && T[i].val >= v),
+    cible = devant ?? derriere;
+  const defi =
+    cible == null
+      ? {
+          ...vis(moi),
+          t: v == null ? "Entrez au classement" : "Vous êtes en tête",
+          d: v == null ? "Il faut 2 parties de 18 trous complètes pour être classé." : "Personne d'autre n'est encore classé.",
+          b: "Démarrer une partie",
+        }
+      : {
+          ...vis(cible),
+          id: cible,
+          t: devant ? "Allez chercher " + J[cible].n : "Vous êtes en tête",
+          d: devant
+            ? "Il a " + ecartAvec(cible) + " d'avance sur vous au classement. Vous êtes " + rg(rang(T, moi)) + ", il est " + rg(rang(T, cible)) + "."
+            : T[cible].val === v
+              ? J[cible].n + " est à égalité avec vous."
+              : J[cible].n + " vous suit à " + ecartAvec(cible) + ".",
+          b: "Jouer contre " + J[cible].n,
+        };
+  return {
+    defi,
+    parties,
+    compare: (mien == null ? "Finissez une partie de 18 trous pour vous comparer." : "Comparée à la vôtre : " + nb(mien, "coup") + ".") + " Touchez un joueur pour voir sa carte.",
+    rang: [...ord, ...eq.filter((i) => T[i].val == null)].map((i) => ({
+      ...vis(i),
+      n: i === moi ? "Vous" : J[i].n,
+      rk: T[i].val == null ? "–" : rang(T, i),
+      sc: T[i].val == null ? "–" : sg(T[i].val),
+      d: T[i].avg == null ? "" : "moy. " + f1(T[i].avg),
+      sub: T[i].val == null ? (J[i].full.length ? "1 partie complète" : "Pas encore classé") : tend(i)[1],
+      bg: i === moi ? L : "transparent",
+    })),
+  };
+};
 const IC = {
+  club: "M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.2a3.5 3.5 0 010 6.6M18.5 14.5c2 .8 3 2.7 3 5.5",
   accueil: "M3 11l9-7 9 7v9H3zM9 20v-6h6v6",
   stats: "M5 20V11M12 20V4M19 20v-6",
   fiche: "M12 12a4 4 0 100-8 4 4 0 000 8M4 21c0-4 4-6 8-6s8 2 8 6",
@@ -482,3 +638,6 @@ const IC = {
   carte: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3",
 };
 const NOMS = { "-3": "Albatros", "-2": "Eagle", "-1": "Birdie", 0: "Par", 1: "Bogey", 2: "Double bogey" };
+
+export { G, L, M, Y, INK, MUT, f1, pc, sg, rg, moy, et, tot, estGir, bunkerOk, girOk, propre, ST, LONG, vals, pos, best, worst };
+export { rang, vis, ecart, tend, table, fiche, bilan, direct, leClub, IC, NOMS, calculer, equipe, ecartPar, dateLongue, moisCourt };

@@ -1,8 +1,10 @@
+import { ECRANS } from './_cadre.js';
 ECRANS["directeur-parties"] = `
-  <div role="group" aria-label="Date" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+  <sc-if value="{{ aucunePartie }}"><div style="background: #fff; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px"><p style="margin: 0; font-size: 15px; line-height: 1.45; color: #52645A">Aucune partie pour l'instant. Elles apparaîtront dès qu'un joueur en démarrera une.</p></div></sc-if>
+  <div role="group" aria-label="Date" style="display: grid; grid-auto-flow: column; grid-auto-columns: minmax(calc(25% - 6px), 1fr); gap: 8px; overflow-x: auto; scrollbar-width: none; border-radius: 18px; flex: 0 0 auto">
     <sc-for list="{{ dates }}" as="t" hint-placeholder-count="4">
       <button aria-pressed="{{ t.on }}" onClick="{{ t.go }}" style="font-family: inherit; cursor: pointer; border: 0; min-height: 62px; border-radius: 18px; background: {{ t.bg }}; color: {{ t.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center">
-        <span style="font-size: 13px">déc.</span>
+        <span style="font-size: 13px">{{ t.mois }}</span>
         <strong style="font-size: 20px">{{ t.l }}</strong>
       </button>
     </sc-for>
@@ -20,6 +22,7 @@ ECRANS["directeur-parties"] = `
       </sc-for>
     </div>
   </sc-for>
+  <sc-if value="{{ carte.ok }}">
   <div style="background: #fff; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px; padding: 16px 10px">
     <h2 style="margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25">Carte de {{ carte.n }}</h2>
     <sc-for list="{{ carte.q }}" as="q" hint-placeholder-count="2">
@@ -66,5 +69,6 @@ ECRANS["directeur-parties"] = `
       <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 15px; height: 15px; border: 4px double #14261A; box-sizing: border-box"></span>Double ou plus</span>
     </div>
   </div>
-  <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A; text-align: center; font-size: 13px">Joueurs et scores fictifs, pour l'exemple.</p>
+  </sc-if>
+  <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A; text-align: center; font-size: 13px">{{ note }}</p>
 `;

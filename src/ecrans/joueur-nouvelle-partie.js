@@ -1,3 +1,4 @@
+import { ECRANS } from './_cadre.js';
 ECRANS["joueur-nouvelle-partie"] = `
   <div class="carte-decor" style="position: relative; height: 252px; border-radius: 20px; overflow: hidden; flex: 0 0 auto; background: #C4E9F8">
     <svg class="decor" viewBox="0 0 358 252" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
@@ -57,7 +58,7 @@ ECRANS["joueur-nouvelle-partie"] = `
       </sc-for>
     </div>
     <sc-if value="{{ personne }}" hint-placeholder-val="{{ false }}">
-      <p role="status" style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A; font-size: 15px">Aucun joueur du club ne porte ce prénom.</p>
+      <p role="status" style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A; font-size: 15px">{{ personneL }}</p>
     </sc-if>
   </div>
   <div style="background: #fff; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
@@ -70,5 +71,5 @@ ECRANS["joueur-nouvelle-partie"] = `
   </div>
   <p role="status" style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A; text-align: center; font-size: 15px">{{ advMsg }}</p>
   <button disabled="{{ pasPret }}" onClick="{{ commencer }}" style="font-family: inherit; cursor: pointer; border: 0; min-height: 54px; border-radius: 27px; background: #1D5430; color: #fff; font-size: 17px; font-weight: 600; padding: 0 20px; background: {{ goBg }}; color: {{ goFg }}">Commencer la partie</button>
-  <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A; text-align: center; font-size: 13px">Joueurs et scores fictifs, pour l'exemple.</p>
+  <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A; text-align: center; font-size: 13px">{{ note }}</p>
 `;

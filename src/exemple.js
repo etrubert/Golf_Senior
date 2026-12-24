@@ -1,7 +1,7 @@
-/* Données d'exemple : parcours, dates, groupes, cartes des joueurs. À remplacer par les tiennes. */
-const FB = [4, 3, 5, 4, 4, 4, 3, 5, 4, 3, 5, 5, 4, 3, 4, 4, 4, 4],
-  MT = [295, 158, 470, 365, 305, 376, 157, 501, 286, 151, 483, 389, 335, 137, 348, 336, 231, 344];
-const JOURS = ["1", "8", "15", "22"];
+/* Exemple avec des joueurs et des scores fictifs, jamais enregistré */
+import { FB, PARCOURS } from './parcours.js';
+
+/* Les trois groupes de chaque journée */
 const GR = [
   [
     [0, 1, 2],
@@ -117,3 +117,41 @@ const DATA = [
     ],
   },
 ];
+
+const JOURS = ['2026-12-01', '2026-12-08', '2026-12-15', '2026-12-22'];
+const lire = (c) =>
+  Object.fromEntries(
+    FB.map((_, i) => {
+      const x = c.slice(i * 4, i * 4 + 4);
+      return [i + 1, { s: +x[0], p: +x[1], ...(x[2] === '-' ? {} : { f: +x[2] }), b: +x[3] }];
+    }),
+  );
+export function exemple() {
+  const cartes = {},
+    parties = JOURS.flatMap((jour, k) =>
+      GR[k].map((g, n) => {
+        const id = 'r' + k + n;
+        for (const i of g)
+          cartes[id + '~x' + i] = { partie_id: id, joueur_id: 'x' + i, trous: lire(DATA[i].c[k]), finie_le: jour };
+        return {
+          id,
+          jour,
+          parcours: PARCOURS,
+          pars: FB,
+          nb_trous: 18,
+          joueurs: g.map((i) => 'x' + i),
+          cree_le: jour + 'T09:0' + (9 - n),
+        };
+      }),
+    ),
+    joueurs = DATA.map((d, i) => ({ id: 'x' + i, nom: d.n, ordre: i, actif: true, role: 'joueur' }));
+  return { joueurs, parties, cartes, moi: 'x0' };
+}
+/* Dans l'exemple, les adversaires avancent en même temps que vous */
+export function simuler(joueur, maCarte) {
+  const t = lire(DATA[+joueur.slice(1)].c[2]);
+  return {
+    trous: Object.fromEntries(Object.entries(t).filter(([k]) => maCarte?.trous[k]?.s)),
+    finie_le: maCarte?.finie_le,
+  };
+}

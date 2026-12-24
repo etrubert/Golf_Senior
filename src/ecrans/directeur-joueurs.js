@@ -1,3 +1,4 @@
+import { ECRANS } from './_cadre.js';
 ECRANS["directeur-joueurs"] = `
   <div role="group" aria-label="Choisir un joueur" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 0">
     <sc-for list="{{ joueurs }}" as="j" hint-placeholder-count="10">
@@ -17,7 +18,7 @@ ECRANS["directeur-joueurs"] = `
     </div>
     <div style="text-align: center">
       <strong style="display: block; font-size: 32px; line-height: 1">{{ f.rk }}</strong>
-      <span style="font-size: 14px">sur 10</span>
+      <span style="font-size: 14px">{{ f.sur }}</span>
     </div>
   </div>
   <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
@@ -29,7 +30,7 @@ ECRANS["directeur-joueurs"] = `
     <div style="background: #FFF6DF; border-radius: 16px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 2px">
       <span style="font-size: 13px; line-height: 1.25">Meilleur</span>
       <strong style="font-size: 25px; line-height: 1.2">{{ f.min }}</strong>
-      <span style="font-size: 13px; line-height: 1.25; color: #3B4C40">en 4 parties</span>
+      <span style="font-size: 13px; line-height: 1.25; color: #3B4C40">{{ f.np }}</span>
     </div>
     <div style="background: #D3EAF8; border-radius: 16px; padding: 12px 8px; text-align: center; display: flex; flex-direction: column; gap: 2px">
       <span style="font-size: 13px; line-height: 1.25">Putts</span>
@@ -47,6 +48,7 @@ ECRANS["directeur-joueurs"] = `
       <span style="font-size: 14px; line-height: 1.4">{{ f.weak }}</span>
     </div>
   </div>
+  <sc-if value="{{ f.aBarres }}">
   <div style="background: #fff; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
     <h2 style="margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25">Score, partie après partie</h2>
     <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A">Barre basse, bon score.</p>
@@ -65,6 +67,8 @@ ECRANS["directeur-joueurs"] = `
       </sc-for>
     </div>
   </div>
+  </sc-if>
+  <sc-if value="{{ f.aTrous }}">
   <div style="background: #fff; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
     <h2 style="margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25">{{ f.n }} face à l'équipe</h2>
     <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A">Plus la balle est près du drapeau, mieux c'est. Le trait vert : la moyenne de l'équipe.</p>
@@ -85,8 +89,10 @@ ECRANS["directeur-joueurs"] = `
       </div>
     </sc-for>
   </div>
+  </sc-if>
+  <sc-if value="{{ f.aTrous }}">
   <div style="background: #fff; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
-    <h2 style="margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25">Ses 72 trous</h2>
+    <h2 style="margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25">Trous joués : {{ f.nb }}</h2>
     <sc-for list="{{ f.dist }}" as="x" hint-placeholder-count="4">
       <div style="display: grid; grid-template-columns: 112px minmax(0, 1fr) 28px; gap: 8px; align-items: center; font-size: 15px">
         <span>{{ x.l }}</span>
@@ -103,5 +109,6 @@ ECRANS["directeur-joueurs"] = `
       </sc-for>
     </div>
   </div>
-  <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A; text-align: center; font-size: 13px">Joueurs et scores fictifs, pour l'exemple.</p>
+  </sc-if>
+  <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A; text-align: center; font-size: 13px">{{ note }}</p>
 `;
