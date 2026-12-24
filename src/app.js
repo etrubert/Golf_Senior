@@ -1,548 +1,430 @@
-/* Point d'entrée : navigation, boutons, enregistrement et synchronisation */
-import './style.css';
-import { FB, FN } from './parcours.js';
-import { $, esc, day, uid, ls } from './outils.js';
-import { S, D, pend, card, mem, round } from './etat.js';
-import { X } from './exemple.js';
-import { vSaisie, vClass, vCap, vTeam, vParties, vJoueurs, vParcours, vLogin, line } from './vues.js';
-import * as base from './base.js';
-
-let ready = false,
-  ro = false,
-  busy = false,
-  connecting = false,
-  timer,
-  tick = 0;
-const TABS = [
-    ['saisie', 'Saisie'],
-    ['parties', 'Parties'],
-    ['classement', 'Classement'],
-    ['joueurs', 'Joueurs'],
-    ['capitaine', 'Capitaine'],
-  ],
-  TOP = [
-    ['parcours', 'Parcours'],
-    ['equipe', 'Équipe'],
-  ];
-
-const say = (m) => {
-  const e = $('msg');
-  if (e) e.textContent = m;
-};
-
-/* Enregistrement : d'abord sur le téléphone, puis dans Supabase */
-function status() {
-  const e = $('st');
-  if (!e) return;
-  const wait = Object.keys(pend).length;
-  e.textContent = S.demo
-    ? "Exemple : rien n'est enregistré."
-    : ro
-      ? "Lecture seule : ce compte n'a pas le droit de modifier l'équipe."
-      : wait
-        ? navigator.onLine === false || !ready
-          ? 'Pas de connexion : gardé sur ce téléphone, envoi automatique au retour.'
-          : 'Gardé sur ce téléphone, envoi en cours…'
-        : 'Tout est enregistré.';
-}
-const later = (ms) => {
-  clearTimeout(timer);
-  timer = setTimeout(flush, ms);
-};
-const keep = () => ls.set('cache', D);
-
-/* Met à jour les données affichées ; data absent = suppression */
-function apply(kind, id, data) {
-  if (kind === 'cards') {
-    if (data) D.cards[id] = data;
-    else delete D.cards[id];
-  } else {
-    D[kind] = D[kind].filter((x) => x.id !== id);
-    if (data) D[kind].push({ ...data, id });
-    if (kind === 'rounds' && !data)
-      for (const c of Object.keys(D.cards)) if (c.startsWith(id + '~')) delete D.cards[c];
-  }
-  keep();
-}
-
-/* Droit refusé : soit la connexion a expiré, soit le compte n'est pas dans la table acces */
-async function denied() {
-  if ((await base.session()) === 'non') askLogin();
-  else ro = true;
-}
-
-async function flush() {
-  if (!ready || busy || ro) return;
-  const id = Object.keys(pend)[0];
-  if (!id) return status();
-  busy = true;
-  const sent = JSON.stringify(pend[id]);
-  let wait = 50;
-  try {
-    await base.save('cards', id, JSON.parse(sent));
-    if (JSON.stringify(pend[id]) === sent) {
-      apply('cards', id, JSON.parse(sent));
-      delete pend[id];
-    }
-  } catch (e) {
-    if (e.code === base.DENIED) await denied();
-    else if (e.code === base.GONE) {
-      delete pend[id];
-    } // la partie a été supprimée entre-temps
-    else {
-      wait = 10000;
-      const c = pend[id];
-      if (c) {
-        delete pend[id];
-        pend[id] = c;
-      }
-    }
-  } // on réessaiera, après les autres
-  busy = false;
-  ls.set('pending', pend);
-  status();
-  if (ready && !ro && Object.keys(pend).length) later(wait);
-}
-
-function edit(n, fn) {
-  const r = S.round,
-    p = S.me,
-    c = JSON.parse(JSON.stringify(card(r, p))),
-    h = c.h[n] || {};
-  fn(h);
-  if (h.s) {
-    if (h.p != null && h.p >= h.s) delete h.p;
-  } else delete h.p;
-  if (h.b === 1 && h.p > 1) delete h.b;
-  if (Object.keys(h).length) c.h[n] = h;
-  else delete c.h[n];
-  c.t = Date.now();
-  const id = r + '~' + p;
-  if (S.demo) X.cards[id] = c;
-  else {
-    pend[id] = c;
-    ls.set('pending', pend);
-    later(600);
-  }
-}
-
-async function put(kind, id, data) {
-  if (!base.configured) {
-    say("Reliez d'abord Supabase : les étapes sont dans LISEZMOI.md.");
-    return false;
-  }
-  if (!ready) {
-    say("Connexion impossible pour l'instant. Réessayez plus tard.");
-    return false;
-  }
-  try {
-    await (data ? base.save(kind, id, data) : base.remove(kind, id));
-    apply(kind, id, data);
-    return true;
-  } catch (e) {
-    if (e.code === base.DENIED) {
-      await denied();
-      say("Ce compte n'a pas le droit de modifier l'équipe.");
-    } else say('Enregistrement impossible. Vérifiez le réseau puis réessayez.');
-    return false;
-  }
-}
-
-const VIEW = {
-  saisie: vSaisie,
-  classement: vClass,
-  capitaine: vCap,
-  equipe: vTeam,
-  parties: vParties,
-  joueurs: vJoueurs,
-  parcours: vParcours,
-};
-const tab = () => (VIEW[location.hash.slice(1)] ? location.hash.slice(1) : 'saisie');
-function render() {
-  if (S.demo == null && !S.login) return nav();
-  const f = document.activeElement?.id,
-    op = document.querySelector('details')?.open;
-  $('app').innerHTML = S.login && !S.demo ? vLogin() : VIEW[tab()]();
-  nav();
-  status();
-  line();
-  if (op && document.querySelector('details')) document.querySelector('details').open = true;
-  if (f && $(f)) $(f).focus({ preventScroll: true });
-  tick = 0;
-}
-function nav() {
-  $('nav').innerHTML = TABS.map(
-    ([k, l]) => `<a href="#${k}"${k === tab() ? ' aria-current="page"' : ''}>${l}</a>`,
-  ).join('');
-  $('top').innerHTML = TOP.map(
-    ([k, l]) => `<a href="#${k}"${k === tab() ? ' aria-current="page"' : ''}>${l}</a>`,
-  ).join('');
-  const b = $('ban');
-  b.hidden = !S.demo;
-  if (S.demo)
-    b.innerHTML = `<span><b>Exemple</b> avec des joueurs et des scores fictifs.${S.off ? ' ' + esc(S.off) : ''}</span>${S.login ? '<button data-a="real">Se connecter</button>' : D.players.some((p) => !p.off) ? '<button data-a="real">Revenir à mon équipe</button>' : tab() === 'equipe' ? '' : '<button data-a="tab" data-v="equipe">Créer mon équipe</button>'}`;
-}
-const editing = () =>
-  /^(INPUT|SELECT)$/.test(document.activeElement?.tagName || '') && $('app').contains(document.activeElement);
-const refresh = () => {
-  if (editing()) {
-    tick = 1;
-    nav();
-  } else render();
-};
-addEventListener('focusout', () =>
-  setTimeout(() => {
-    if (tick && !editing()) render();
-  }, 150),
-);
-addEventListener('hashchange', () => {
-  S.note = '';
-  S.arm = '';
-  render();
-  scrollTo(0, 0);
-});
-const goTab = (k) => {
-  if (tab() === k) render();
-  else location.hash = k;
-};
-const reset = () => {
-  S.match = S.ed = S.g = S.round = S.lb = S.open = S.focus = null;
-  S.hole = 0;
-  S.me = S.demo ? 'x0' : ls.get('me');
-};
-
-const ACT = {
-  tab: (v) => goTab(v),
-  mode: (v) => {
-    S.mode = v;
-    ls.set('mode', v);
-  },
-  go: (v) => {
-    S.hole = +v;
-  },
-  s: (v) =>
-    edit(S.hole, (h) => {
-      const k = v === 'plus' ? Math.max(12, Math.min(30, (h.s || 0) + 1)) : +v;
-      if (h.s === k) delete h.s;
-      else h.s = k;
-    }),
-  p: (v) =>
-    edit(S.hole, (h) => {
-      const k = v === 'plus' ? Math.min(h.s - 1, Math.max(5, (h.p || 0) + 1)) : +v;
-      if (h.p === k && v !== 'plus') delete h.p;
-      else h.p = k;
-    }),
-  f: (v) =>
-    edit(S.hole, (h) => {
-      if (h.f === +v) delete h.f;
-      else h.f = +v;
-    }),
-  b: (v) =>
-    edit(S.hole, (h) => {
-      if (+v) h.b = +v;
-      else delete h.b;
-    }),
-  open: (v) => {
-    S.open = S.open === v ? null : v;
-  },
-  focus: (v) => {
-    S.focus = v;
-    goTab('joueurs');
-    scrollTo(0, 0);
-    return 1;
-  },
-  match: (v) => {
-    S.match = v;
-    S.ed = null;
-    S.note = S.arm = '';
-    goTab('parties');
-    scrollTo(0, 0);
-    return 1;
-  },
-  back: () => {
-    S.match = null;
-    S.arm = '';
-  },
-  new: () => {
-    S.nd = '';
-    if (S.demo) {
-      goTab('equipe');
-      return 1;
-    }
-    S.ed = 'new';
-    S.g = S.me ? [S.me] : [];
-    goTab('parties');
-    scrollTo(0, 0);
-    return 1;
-  },
-  ed: (v) => {
-    S.ed = v;
-    S.nd = '';
-    S.g = mem(round(v)).map((p) => p.id);
-    scrollTo(0, 0);
-  },
-  cancel: () => {
-    S.ed = null;
-  },
-  pickp: (v) => {
-    S.g = S.g.includes(v) ? S.g.filter((x) => x !== v) : [...S.g, v];
-  },
-  fill: (v) => {
-    S.round = v;
-    S.hole = 0;
-    if (!mem(round(v)).some((p) => p.id === S.me)) S.me = null;
-    goTab('saisie');
-    scrollTo(0, 0);
-    return 1;
-  },
-  demo: () => {
-    S.demo = true;
-    S.auto = false;
-    reset();
-    goTab('saisie');
-    return 1;
-  },
-  real: () => {
-    S.demo = S.login && !D.players.length ? null : false;
-    S.auto = false;
-    reset();
-  },
-  login,
-  async team() {
-    const P = D.players.filter((p) => !p.off).sort((a, b) => a.o - b.o),
-      n = Math.max(10, P.length),
-      jobs = [];
-    for (let i = 0; i < n; i++) {
-      const v = (S.names[i] ?? P[i]?.n ?? '').trim(),
-        o = P[i];
-      if (o && !v) jobs.push([o.id, { n: o.n, o: o.o, off: true }]);
-      else if (o && v !== o.n) jobs.push([o.id, { n: v, o: o.o }]);
-      else if (!o && v) {
-        const old = D.players.find((p) => p.off && p.n.toLowerCase() === v.toLowerCase());
-        jobs.push([old?.id || uid(), { n: v, o: i }]);
-      }
-    }
-    if (!jobs.length) {
-      say('Aucun changement à enregistrer.');
-      return 1;
-    }
-    $('saveteam').disabled = true;
-    for (const [id, d] of jobs)
-      if (!(await put('players', id, d))) {
-        $('saveteam').disabled = false;
-        return 1;
-      }
-    const was = S.demo;
-    S.demo = S.auto = false;
-    S.names = {};
-    if (was) reset();
-    S.note = 'Équipe enregistrée.';
-    if (!D.rounds.length) {
-      S.ed = 'new';
-      S.g = [];
-      goTab('parties');
-      return 1;
-    }
-  },
-  async mk() {
-    const e = S.ed !== 'new' && round(S.ed),
-      x = S.nc === 'x',
-      c = x ? (S.cn || '').trim() : FN;
-    if (S.g.length < 2) {
-      say('Choisissez au moins deux joueurs.');
-      return 1;
-    }
-    if (!e && !c) {
-      say('Donnez un nom au parcours.');
-      return 1;
-    }
-    const id = e ? e.id : uid(),
-      d = S.nd || e?.d || day(),
-      { id: _, ...old } = e || {};
-    $('mk').disabled = true;
-    if (
-      !(await put(
-        'rounds',
-        id,
-        e ? { ...old, d, g: [...S.g] } : { d, c, pars: x ? [...S.np] : FB, g: [...S.g], t: Date.now() },
-      ))
-    ) {
-      $('mk').disabled = false;
-      return 1;
-    }
-    S.ed = null;
-    S.match = S.round = id;
-    S.hole = 0;
-    S.nd = '';
-    scrollTo(0, 0);
-  },
-  async del(v) {
-    if (S.arm !== v) {
-      S.arm = v;
-      return;
-    }
-    S.arm = '';
-    if (!(await put('rounds', v))) return 1;
-    for (const id of Object.keys(pend)) if (id.startsWith(v + '~')) delete pend[id];
-    ls.set('pending', pend);
-    S.match = null;
-    S.note = 'Partie supprimée.';
-  },
-};
-addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-a]');
-  if (!b || b.disabled) return;
-  const a = b.dataset.a;
-  if (await ACT[a](b.dataset.v)) return;
-  render();
-  if (a === 'go' && /^(prev|next)$/.test(b.id))
-    document.querySelector('.hole')?.scrollIntoView({ block: 'start' });
-});
-const num = (v) => (v === '' ? null : +v),
-  setk = (h, k, v) => {
-    if (v == null) delete h[k];
-    else h[k] = v;
+/* L'application : ce que chaque bouton fait et ce que chaque écran affiche */
+class Component extends DCLogic {
+  state = {
+    role: "admin",
+    mail: null,
+    pw: "exemple1",
+    per: "saison",
+    st: "gir",
+    jour: 3,
+    qui: null,
+    sens: 1,
+    cherche: "",
   };
-addEventListener('change', (e) => {
-  const t = e.target,
-    c = t.dataset.c,
-    v = t.value;
-  if (!c) return;
-  if (/^g[spfb]$/.test(c)) edit(+t.dataset.k, (h) => setk(h, c[1], num(v)));
-  else if (c === 'np') S.np[t.dataset.k - 1] = +v;
-  else {
-    S[c] = v || null;
-    if (c === 'me' && !S.demo && v) ls.set('me', v);
-    if (c === 'me' || c === 'round') S.hole = 0;
-    if (c === 'lb') S.open = null;
-    if (c === 'tee') ls.set('tee', v);
+  zone = (e) => {
+    this.z = e;
+  };
+  aller(e, x = {}) {
+    this.setState({ ecran: e, ...x });
+    setTimeout(() => {
+      if (this.z) this.z.scrollTop = 0;
+    }, 0);
   }
-  render();
-});
-addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.id === 'code') $('login').click();
-});
-addEventListener('input', (e) => {
-  const t = e.target,
-    k = t.dataset.i;
-  if (k === 'n') S.names[t.dataset.k] = t.value;
-  else if (k) S[k] = t.value;
-});
-const ro1 = new ResizeObserver(() => line());
-ro1.observe($('app'));
-
-/* Démarrage et connexion */
-const hasTeam = () => D.players.some((p) => !p.off);
-function example(why) {
-  if (S.demo == null || S.auto) {
-    S.demo = S.auto = true;
-    S.off = why;
-    S.me = 'x0';
-  }
-  refresh();
-}
-function askLogin() {
-  ready = false;
-  S.login = true;
-  if (S.auto) {
-    S.demo = null;
-    S.auto = false;
-  }
-  render();
-}
-
-async function login() {
-  const code = $('code').value;
-  if (!code) {
-    say("Entrez le code de l'équipe.");
-    return 1;
-  }
-  $('login').disabled = true;
-  const e = await base.signIn(code);
-  if (e) {
-    $('login').disabled = false;
-    say(
-      e === 'code' ? "Ce code n'est pas le bon." : 'Connexion impossible. Vérifiez le réseau puis réessayez.',
-    );
-    return 1;
-  }
-  S.login = false;
-  S.note = '';
-  ro = false;
-  render();
-  connect();
-  return 1;
-}
-
-/* Relit tout : au démarrage, au retour du réseau et quand on revient sur l'app */
-async function load() {
-  Object.assign(D, await base.loadAll());
-  keep();
-  if (hasTeam()) {
-    if (S.demo == null || S.auto) {
-      S.demo = S.auto = false;
-      S.off = '';
-      reset();
-    }
-  } else example('');
-  refresh();
-}
-
-async function connect() {
-  if (connecting || !base.configured) return;
-  connecting = true;
-  try {
-    const s = await base.session();
-    if (s === 'non') askLogin();
-    else if (s === 'reseau') throw new Error('reseau');
-    else {
-      await load();
-      ready = true;
-      later(50);
-      base.listen(
-        (kind, id, data) => {
-          apply(kind, id, data);
-          refresh();
+  renderVals() {
+    const ini = this.props.ecran,
+      ex = ["saisie", "carte"].includes(ini) ? 6 : ini === "fin" ? 18 : 0;
+    const S = {
+        nt: 18,
+        partie: ex === 6 || ini === "depart" ? "cours" : ex === 18 ? "finie" : "aucune",
+        adv: ex || ini === "nouvelle" || ini === "depart" ? [1, 2] : [],
+        trou: ex === 6 ? 4 : 0,
+        live: J[0].c[3].map((h, i) => (i < ex ? h : VIDE()[i])),
+        ...this.state,
+      },
+      e = S.ecran ?? ini ?? "connexion",
+      role = this.props.directeur === false ? "joueur" : S.role,
+      adm = !["joueur", "nouvelle", "depart", "saisie", "carte", "fin"].includes(e),
+      set = (x) => this.setState(x);
+    const on = (b, o = "#fff") => ({ on: b, bg: b ? G : o, fg: b ? "#fff" : INK });
+    const foc = S.foc ?? (this.props.joueur != null ? +this.props.joueur : 9),
+      voirJ = (i) => () => this.aller("fiche", { foc: i });
+    const T = S.per === "saison" ? SAISON : DERN,
+      ord = J.map((j) => j.k).sort((a, b) => T[a].avg - T[b].avg);
+    const why = (i, z) => {
+      const x = ecart(T, i),
+        y = z ? x[0] : x[x.length - 1],
+        s = y.s;
+      return LONG[s[0]] + " : " + s[2](T[i][s[0]]) + " (équipe " + s[2](moy(vals(T, s[0]))) + ")";
+    };
+    const carteDe = (i, z) => ({ ...vis(i), sc: f1(T[i].avg), d: sg(T[i].avg - 72), why: why(i, z), go: voirJ(i) });
+    const s = ST.find((x) => x[0] === S.st),
+      Q = SAISON,
+      bv = best(Q, s),
+      wv = worst(Q, s),
+      m = moy(vals(Q, s[0]));
+    const tri = J.map((j) => j.k).sort((a, b) => (s[3] ? Q[b][s[0]] - Q[a][s[0]] : Q[a][s[0]] - Q[b][s[0]]));
+    const noms = (v) => et(tri.filter((i) => Q[i][s[0]] === v).map((i) => J[i].n));
+    const gr = GR[S.jour],
+      qui = S.qui ?? [...gr.flat()].sort((a, b) => tot(J[a].c[S.jour]) - tot(J[b].c[S.jour]))[0];
+    const nt = S.nt,
+      parT = FB.slice(0, nt).reduce((a, b) => a + b, 0),
+      c = S.live,
+      h = c[S.trou],
+      P = FB[S.trou],
+      edit = (x) => set({ confirme: false, live: c.map((y, i) => (i === S.trou ? propre({ ...y, ...x }, P) : y)) }),
+      gir = estGir(h, P),
+      bOk = bunkerOk(h, P),
+      att = h.s && h.p != null ? h.s - h.p : null,
+      cps = (x) => x + (x > 1 ? " coups" : " coup");
+    const btn = (l, b, go, o = {}) => ({
+      l,
+      go,
+      off: !!o.off,
+      fs: o.fs || "19px",
+      bg: b ? G : o.off ? "#EEF1EA" : "#fff",
+      fg: b ? "#fff" : o.off ? "#6B7A70" : INK,
+      on: b,
+      bd: b ? G : o.par ? M : "#CBD6C6",
+    });
+    const faits = c.filter((x) => x.s),
+      n = faits.length,
+      ld = c.reduce((a, x, i) => a + (x.s ? x.s - FB[i] : 0), 0),
+      dn = h.s ? h.s - P : null;
+    const go = (k) => () => set({ trou: k });
+    const bil = e === "fin" ? bilan(c, S.adv, nt) : null,
+      advN = et(S.adv.map((i) => J[i].n)),
+      pret = S.adv.length === 2;
+    const demarrer = () => this.aller("nouvelle", { adv: [], cherche: "" }),
+      fini = () => {
+        this.props.finPartie?.(exportPartie(c, S.adv, nt));
+        this.aller("fin", { partie: "finie", confirme: false });
+      };
+    const norm = (x) =>
+        x
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .trim(),
+      club = J.slice(1).filter((j) => norm(j.n).includes(norm(S.cherche)));
+    const tabs = adm
+      ? [
+          ["accueil", "Accueil"],
+          ["stats", "Stats"],
+          ["fiche", "Joueurs"],
+          ["parties", "Parties"],
+        ]
+      : [
+          ["joueur", "Accueil"],
+          ["saisie", "Saisir"],
+          ["carte", "Ma carte"],
+        ];
+    const act = e === "nouvelle" || e === "fin" ? "joueur" : e;
+    const mail = S.mail ?? (role === "admin" ? "directeur@exemple.fr" : "gerard@exemple.fr");
+    return {
+      zone: this.zone,
+      is: {
+        connexion: e === "connexion",
+        app: e !== "connexion" && e !== "depart",
+        [(S.partie !== "cours" && (e === "saisie" || e === "carte")) || (e === "fin" && !bil) ? "vide" : e]: true,
+      },
+      titre: {
+        accueil: "Équipe seniors",
+        stats: "Statistiques",
+        fiche: "Joueurs",
+        parties: "Parties",
+        joueur: "Bonjour Gérard",
+        nouvelle: "Nouvelle partie",
+        fin: "Partie terminée",
+        saisie: "Ma partie",
+        carte: "Ma carte",
+      }[e],
+      sous: {
+        accueil: "10 joueurs, 4 parties en décembre",
+        stats: "Qui est fort, et où",
+        fiche: "La fiche de chacun",
+        parties: "Golf de Fontainebleau, par 72",
+        joueur: "Équipe seniors",
+        nouvelle: "Choisissez vos adversaires",
+        fin: "Golf de Fontainebleau",
+        saisie: S.partie === "cours" ? "Avec " + advN : "Départ jaune, par 72",
+        carte: "Golf de Fontainebleau, par " + parT,
+      }[e],
+      menu: tabs.map(([k, l]) => ({
+        l,
+        ic: IC[k === "joueur" ? "accueil" : k],
+        cur: k === act ? "page" : undefined,
+        fg: k === act ? G : MUT,
+        bg: k === act ? L : "transparent",
+        go: () => this.aller(k),
+      })),
+      quitter: () => this.aller("connexion", { msg: "" }),
+      deuxRoles: this.props.directeur !== false,
+      roles: [
+        ["admin", "Directeur"],
+        ["joueur", "Joueur"],
+      ].map(([k, l]) => ({ l, ...on(role === k, "transparent"), go: () => set({ role: k, mail: null, msg: "" }) })),
+      mail,
+      setMail: (x) => set({ mail: x.target.value }),
+      pw: S.pw,
+      setPw: (x) => set({ pw: x.target.value }),
+      pwType: S.voir ? "text" : "password",
+      voir: () => set({ voir: !S.voir }),
+      voirL: S.voir ? "Masquer" : "Afficher",
+      msg: S.msg || "",
+      oubli: () => set({ msg: "Un lien de réinitialisation serait envoyé à " + (mail || "votre adresse") + "." }),
+      // Connexion libre pour l'instant : rien n'est vérifié. La vraie connexion se branchera ici.
+      entrer: () => this.aller(role === "admin" ? "accueil" : "joueur", { msg: "" }),
+      periodes: [
+        ["saison", "Saison"],
+        ["dern", "Dernière partie"],
+      ].map(([k, l]) => ({ l, ...on(S.per === k, "transparent"), go: () => set({ per: k }) })),
+      best: carteDe(ord[0], 1),
+      worst: carteDe(ord[9], 0),
+      eq: {
+        avg: f1(moy(vals(T, "avg"))),
+        d: sg(moy(vals(T, "avg")) - 72),
+        gir: pc(moy(vals(T, "gir"))),
+        putt: f1(moy(vals(T, "putt"))),
+      },
+      tri: () => set({ sens: -S.sens }),
+      triL: S.sens > 0 ? "Voir les derniers" : "Voir les premiers",
+      rang: (S.sens > 0 ? ord : [...ord].reverse()).map((i) => ({
+        ...vis(i),
+        rk: rang(T, i),
+        sc: f1(T[i].avg),
+        d: sg(T[i].avg - 72),
+        sub: S.per === "saison" ? tend(i)[1] : "Moyenne " + f1(SAISON[i].avg),
+        go: voirJ(i),
+      })),
+      choix: ST.map((x) => ({ l: x[1], ...on(x[0] === S.st), go: () => set({ st: x[0] }) })),
+      st: { t: noms(bv) + " en tête, " + noms(wv) + " en dernier", def: s[4], m: s[2](m) },
+      lignes: tri.map((i) => {
+        const v = Q[i][s[0]];
+        return {
+          n: J[i].n,
+          v: s[2](v),
+          p: pos(Q, s, v),
+          mp: pos(Q, s, m),
+          ball: v === wv ? "#D8392B" : "#fff",
+          rim: v === wv ? "#8E1F16" : G,
+          w: v === bv || v === wv ? 700 : 400,
+          go: voirJ(i),
+        };
+      }),
+      tab: [...J]
+        .map((j) => j.k)
+        .sort((a, b) => Q[a].avg - Q[b].avg)
+        .map((i) => ({
+          n: J[i].n,
+          c: ST.map((x) => {
+            const v = Q[i][x[0]],
+              b = v === best(Q, x),
+              w = v === worst(Q, x);
+            return { v: x[2](v), bg: b ? "#C3DD8B" : w ? "#F9CFC8" : "transparent", w: b || w ? 700 : 400 };
+          }),
+        })),
+      joueurs: J.map((j) => ({
+        ...vis(j.k),
+        on: j.k === foc,
+        ring: j.k === foc ? G : "transparent",
+        w: j.k === foc ? 700 : 400,
+        go: () => set({ foc: j.k }),
+      })),
+      f: fiche(foc),
+      dates: JOURS.map((l, k) => ({ l, ...on(k === S.jour), go: () => set({ jour: k, qui: null }) })),
+      groupes: gr.map((g) => {
+        const l = [...g].sort((a, b) => tot(J[a].c[S.jour]) - tot(J[b].c[S.jour])),
+          z = tot(J[l[0]].c[S.jour]),
+          w = l.filter((i) => tot(J[i].c[S.jour]) === z);
+        return {
+          t: et(w.map((i) => J[i].n)) + (w.length > 1 ? " à égalité" : " gagne"),
+          m: l.map((i) => {
+            const x = tot(J[i].c[S.jour]);
+            return {
+              ...vis(i),
+              sc: x,
+              d: sg(x - 72),
+              on: i === qui,
+              bg: i === qui ? L : "transparent",
+              w: x === z ? 700 : 400,
+              go: () => set({ qui: i }),
+            };
+          }),
+        };
+      }),
+      carte: { n: J[qui].n, q: table(J[qui].c[S.jour]) },
+      moi: fiche(0),
+      demarrer,
+      versAccueil: () => this.aller("joueur"),
+      voirFin: () => this.aller("fin"),
+      dep:
+        S.partie === "cours"
+          ? {
+              t: "Partie en cours",
+              d: "Avec " + advN + ", " + n + (n > 1 ? " trous joués" : " trou joué") + " sur " + nt + ".",
+              b: "Reprendre la partie",
+              go: () => this.aller("saisie"),
+            }
+          : {
+              t: "Prêt à jouer ?",
+              d: "Choisissez deux adversaires du club et c'est parti.",
+              b: "Démarrer une partie",
+              go: demarrer,
+              fini: S.partie === "finie",
+            },
+      places: [0, 1, 2].map((k) => {
+        const i = k ? S.adv[k - 1] : 0;
+        return i == null
+          ? { n: "À choisir", i: "+", ab: "#3F7F3C", af: "#fff", bg: "transparent", st: "dashed", bd: "#9FB0A3" }
+          : { ...vis(i), n: k ? J[i].n : "Vous", bg: L, st: "solid", bd: L };
+      }),
+      cherche: S.cherche,
+      setCherche: (x) => set({ cherche: x.target.value }),
+      personne: !club.length,
+      club: club.map((j) => {
+        const o = S.adv.includes(j.k),
+          off = !o && pret;
+        return {
+          ...vis(j.k),
+          sub: "Score moyen " + f1(SAISON[j.k].avg),
+          on: o,
+          off,
+          b: o ? "Retirer" : "Ajouter",
+          bg: o ? G : off ? "#EEF1EA" : L,
+          fg: o ? "#fff" : off ? "#5F6E64" : G,
+          go: () => set({ adv: o ? S.adv.filter((z) => z !== j.k) : [...S.adv, j.k] }),
+        };
+      }),
+      advMsg: pret
+        ? "Vous jouez contre " + advN + "."
+        : S.adv.length
+          ? "Encore un adversaire à choisir."
+          : "Choisissez deux adversaires pour commencer.",
+      pasPret: !pret,
+      goBg: pret ? G : "#DDE3D8",
+      goFg: pret ? "#fff" : "#5F6E64",
+      trous: [9, 18].map((k) => btn(k + " trous", nt === k, () => set({ nt: k }), { fs: "17px" })),
+      formatPartie: nt + " trous, par " + parT,
+      commencer: () => this.aller("depart", { partie: "cours", live: VIDE(), trou: 0, confirme: false, vol: false }),
+      depart: {
+        adv: advN,
+        js: [S.adv[0], 0, S.adv[1]]
+          .filter((i) => i != null)
+          .map((i, k) => ({
+            ...vis(i),
+            n: i ? J[i].n : "Vous",
+            m: "moy. " + f1(SAISON[i].avg),
+            t: i ? 78 : 96,
+            cl: "pose p" + k,
+          })),
+        op: S.vol ? 1 : 0,
+        vol: S.vol ? "vol 1.1s cubic-bezier(.3,.6,.5,1) both" : "none",
+        changer: () => this.aller("nouvelle", { partie: "aucune", vol: false }),
+        go: () => {
+          if (S.vol) return;
+          const f = () => this.aller("saisie", { vol: false });
+          if (typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches) return f();
+          set({ vol: true });
+          setTimeout(f, 1200);
         },
-        () => load().catch(() => {}),
-      );
-    }
-  } catch (e) {
-    if (e.code === base.DENIED) {
-      ro = true;
-      example("Ce compte n'a pas accès à l'équipe : voir LISEZMOI.md.");
-    } else {
-      if (!hasTeam()) example('Supabase ne répond pas : vérifiez le réseau.');
-      setTimeout(connect, 15000);
-    }
+      },
+      advTrou: S.adv.map((i) => ({ ...vis(i), s: h.s ? J[i].c[2][S.trou].s + " coups" : "En attente" })),
+      pasFin: n > 0 && !S.confirme && S.trou < nt - 1,
+      annuler: () => set({ confirme: false }),
+      finirVrai: fini,
+      finir: () => (n === nt ? fini() : n ? set({ confirme: true }) : this.aller("saisie")),
+      fin: bil || {},
+      versSaisie: () => this.aller("saisie"),
+      trou: {
+        k: S.trou + 1,
+        par: P,
+        m: MT[S.trou],
+        fw: P > 3,
+        first: S.trou === 0,
+        nom: !h.s ? "À remplir" : h.s === 1 ? "Trou en un" : h.s + " coups : " + (NOMS[dn] || "+" + dn),
+      },
+      coups: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((k) =>
+        btn(k, h.s === k, () => edit({ s: h.s === k ? null : k }), { par: k === P }),
+      ),
+      putts: [0, 1, 2, 3, 4].map((k) =>
+        btn(k, h.p === k, () => edit({ p: h.p === k ? null : k }), {
+          off:
+            !h.s ||
+            k >= h.s ||
+            (h.p == null && h.s > P - 2 && ((h.g === true && h.s - k > P - 2) || (h.g === false && h.s - k <= P - 2))),
+        }),
+      ),
+      fair: [
+        [1, "Touché"],
+        [0, "Manqué"],
+      ].map(([k, l]) => btn(l, h.f === k, () => edit({ f: k }), { fs: "16px" })),
+      gir: [
+        [true, "Oui"],
+        [false, "Non"],
+      ].map(([k, l]) =>
+        btn(l, gir === k, () => h.p == null && h.s > P - 2 && edit({ g: h.g === k ? null : k }), {
+          fs: "16px",
+          off: gir !== k && (!h.s || (k ? !girOk(h, P) : h.p != null || h.s <= P - 2)),
+        }),
+      ),
+      aide: {
+        gir: !h.s
+          ? "Sur ce par " + P + ", le green se touche en " + cps(P - 2) + (P > 3 ? " ou moins." : ".")
+          : att != null
+            ? gir
+              ? "Oui : green touché en " + cps(att) + " sur ce par " + P + "."
+              : "Non : green touché en " + cps(att) + ", il en fallait " + (P - 2) + (P > 3 ? " au maximum." : ".")
+            : h.s <= P - 2
+              ? "Oui : le trou est fini en " + cps(h.s) + "."
+              : h.b && P < 5
+                ? "Impossible après un bunker de green sur ce par " + P + "."
+                : "Green touché en " +
+                  cps(P - 2) +
+                  (P > 3 ? " ou moins" : "") +
+                  " ? Vos putts donnent aussi la réponse.",
+        sable: !h.s
+          ? ""
+          : !bOk
+            ? gir
+              ? "Pas de bunker : le green est touché en régulation."
+              : "Pas de bunker possible en " + cps(h.s) + "."
+            : gir
+              ? "Possible sur un par 5 : bunker au 2e coup, green au 3e."
+              : h.p > 1
+                ? "« Sauvé » demande un seul putt au maximum."
+                : "",
+      },
+      sable: [
+        [0, "Non"],
+        [1, "Sauvé"],
+        [2, "Raté"],
+      ].map(([k, l]) =>
+        btn(l, (h.b || 0) === k, () => edit({ b: k }), { fs: "16px", off: (k > 0 && !bOk) || (k === 1 && h.p > 1) }),
+      ),
+      prec: go(Math.max(0, S.trou - 1)),
+      suiv: () =>
+        S.trou < nt - 1
+          ? (set({ trou: S.trou + 1 }), this.z && (this.z.scrollTop = 0))
+          : n === nt
+            ? fini()
+            : n && set({ confirme: true }),
+      suivL: S.trou < nt - 1 ? "Trou suivant" : "Finir la partie",
+      bande: c
+        .slice(0, nt)
+        .map((x, i) => ({
+          k: i + 1,
+          s: x.s || "·",
+          al: "Trou " + (i + 1) + (x.s ? ", " + x.s + " coups" : ", à remplir"),
+          bg: x.s ? L : "#fff",
+          bd: i === S.trou ? G : "transparent",
+          go: go(i),
+        })),
+      live: {
+        tot: tot(c),
+        d: n ? sg(ld) : "–",
+        n,
+        nt,
+        q: table(c).slice(0, nt / 9),
+        reste:
+          nt - n === 1
+            ? "Il reste 1 trou à remplir. Le résultat portera sur les " + (nt - 1) + " trous joués."
+            : "Il reste " +
+              (nt - n) +
+              " trous à remplir. Le résultat portera sur " +
+              (n > 1 ? "les " + n + " trous joués." : "le trou joué."),
+        confirme: !!S.confirme && n < nt,
+        suite: n < nt && !S.confirme,
+      },
+    };
   }
-  connecting = false;
-  status();
 }
-
-const wake = () => {
-  if (S.login || !base.configured) return;
-  if (ready) {
-    load().catch(() => {});
-    later(100);
-  } else connect();
-};
-addEventListener('online', wake);
-addEventListener('offline', status);
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) wake();
-});
-
-Object.assign(S, { mode: ls.get('mode') || 'trou', me: ls.get('me'), tee: ls.get('tee') });
-if (base.configured) {
-  Object.assign(D, ls.get('cache') || {});
-  if (hasTeam()) S.demo = false;
-  render();
-  connect();
-} else {
-  render();
-  example("Supabase n'est pas encore relié : voir LISEZMOI.md.");
-}
-
-if (import.meta.env.PROD && 'serviceWorker' in navigator)
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
