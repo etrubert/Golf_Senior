@@ -297,11 +297,16 @@ function recu(table, l, supprimee) {
   prevenir();
 }
 /* 'ok', 'connexion' (il faut se connecter) ou 'inconnu' (compte relié à aucun joueur) */
-export async function ouvrir() {
+export async function ouvrir(rapide) {
   if (!base.configure) return 'connexion';
   let id;
+  if (rapide) {
+    /* Au lancement : la copie de ce téléphone s'affiche tout de suite, reveiller() vérifie la session ensuite */
+    const dernier = localStorage.getItem('golf.compte');
+    if (dernier && localStorage.getItem('golf.cache.' + dernier)) id = dernier;
+  }
   try {
-    id = await base.session();
+    id ??= await base.session();
   } catch {
     id = localStorage.getItem('golf.compte'); // sans réseau : le dernier compte de ce téléphone
   }
@@ -339,6 +344,7 @@ export async function reveiller() {
       D.expiree = true;
       return prevenir();
     }
+    if (id !== compte) return void (await ouvrir()); // un autre compte est connecté : ses données à lui
     if (!(await charger()) && qui === compte) {
       D.expiree = true; // le compte a été retiré de l'équipe
       prevenir();

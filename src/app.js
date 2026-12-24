@@ -45,7 +45,7 @@ export class Component extends DCLogic {
       recup = await recuperation();
     if (recup) return this.setState({ occupe: false, mdp: "choisir" });
     if (recup === false) return this.setState({ occupe: false, msg: perdu });
-    const r = await R.ouvrir();
+    const r = await R.ouvrir(true);
     this.entrerSi(r);
     if (lienPerdu && r === "connexion") this.setState({ msg: perdu });
   }
