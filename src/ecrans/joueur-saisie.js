@@ -1,3 +1,4 @@
+import { ECRANS } from './_cadre.js';
 ECRANS["joueur-saisie"] = `
   <div style="position: relative; height: 172px; border-radius: 20px; overflow: hidden; background: #1D5430; color: #fff; flex: 0 0 auto">
     <svg class="decor decor-droite" viewBox="0 0 358 172" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
@@ -109,4 +110,5 @@ ECRANS["joueur-saisie"] = `
       </div>
     </div>
   </sc-if>
+  <p role="status" style="margin: 0; font-size: 13px; line-height: 1.45; color: #52645A; text-align: center">{{ note }}</p>
 `;

@@ -1,3 +1,4 @@
+import { ECRANS } from './_cadre.js';
 ECRANS["depart"] = `
   <section class="duo" aria-label="Départ de la partie">
     <div class="scene scene-depart">

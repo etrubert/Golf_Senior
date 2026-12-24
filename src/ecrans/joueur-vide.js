@@ -1,3 +1,4 @@
+import { ECRANS } from './_cadre.js';
 ECRANS["joueur-vide"] = `
   <div style="background: #fff; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; padding: 28px 20px">
     <h2 style="margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25">Pas de partie en cours</h2>

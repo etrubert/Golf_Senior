@@ -1,121 +1,147 @@
-/* Tout ce qui parle à Supabase est ici. Les tables sont créées par supabase/schema.sql. */
+/* Tout ce qui parle à Supabase est ici. Les tables et les droits : supabase/schema.sql. */
 import { createClient, isAuthRetryableFetchError } from '@supabase/supabase-js';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_KEY;
-const email = import.meta.env.VITE_EMAIL_EQUIPE;
+const SESSION = 'golf.session';
 
-export const configured = Boolean(url && key && email);
-export const DENIED = '42501'; // Postgres : droit refusé
-export const GONE = '23503'; // Postgres : la partie ou le joueur n'existe plus
+export const configure = Boolean(url && key);
+export const REFUSE = '42501'; // Postgres : droit refusé
+export const DISPARU = '23503'; // Postgres : la partie n'existe plus
 
-const sb = configured ? createClient(url, key) : null;
+/* On arrive ici par le lien reçu par e-mail ? À lire avant createClient, qui efface l'adresse.
+   On retient pour quel compte : le mot de passe d'un autre compte ne doit jamais être changé. */
+const RECUP = 'golf.recup';
+const lien = new URLSearchParams(location.hash.slice(1));
+export const lienPerdu = lien.has('error_code') || lien.has('error');
+if (lien.get('type') === 'recovery' && lien.get('access_token')) {
+  try {
+    const milieu = lien.get('access_token').split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    sessionStorage.setItem(RECUP, JSON.parse(atob(milieu)).sub);
+  } catch {}
+} else if (lienPerdu) history.replaceState(null, '', location.pathname + location.search);
 
-/* Correspondance entre les objets de l'app et les lignes des tables */
-const TABLES = {
-  players: {
-    table: 'joueurs',
-    order: ['id'],
-    id: (l) => l.id,
-    where: (id) => ({ id }),
-    toRow: (id, x) => ({ id, nom: x.n, ordre: x.o, actif: !x.off }),
-    fromRow: (l) => ({ n: l.nom, o: l.ordre, ...(l.actif ? {} : { off: true }) }),
-  },
-  rounds: {
-    table: 'parties',
-    order: ['id'],
-    id: (l) => l.id,
-    where: (id) => ({ id }),
-    toRow: (id, x) => ({
-      id,
-      jour: x.d,
-      parcours: x.c,
-      pars: x.pars,
-      joueurs: x.g,
-      cree_le: new Date(x.t || Date.now()).toISOString(),
-    }),
-    fromRow: (l) => ({ d: l.jour, c: l.parcours, pars: l.pars, g: l.joueurs, t: Date.parse(l.cree_le) }),
-  },
-  cards: {
-    table: 'cartes',
-    order: ['partie_id', 'joueur_id'],
-    id: (l) => l.partie_id + '~' + l.joueur_id,
-    where: (id) => ({ partie_id: id.split('~')[0], joueur_id: id.split('~')[1] }),
-    toRow: (id, x) => ({
-      partie_id: x.r,
-      joueur_id: x.p,
-      trous: x.h,
-      maj_le: new Date(x.t || Date.now()).toISOString(),
-    }),
-    fromRow: (l) => ({ r: l.partie_id, p: l.joueur_id, h: l.trous, t: Date.parse(l.maj_le) }),
-  },
-};
+const sb = configure ? createClient(url, key, { auth: { storageKey: SESSION } }) : null;
+const delai = () => AbortSignal.timeout(20000);
 
-/* 'ok' : connecté, 'non' : il faut le code, 'reseau' : impossible de vérifier */
+/* L'identifiant du compte connecté, null s'il faut se connecter. Sans réseau : une erreur. */
 export async function session() {
   const { data, error } = await sb.auth.getSession();
-  if (data.session) return 'ok';
-  return isAuthRetryableFetchError(error) ? 'reseau' : 'non';
+  if (data.session) return data.session.user.id;
+  if (isAuthRetryableFetchError(error)) throw error;
+  return null;
 }
 
-/* Renvoie null si tout va bien, 'code' si le code est faux, 'reseau' sinon */
-export async function signIn(code) {
-  const { error } = await sb.auth.signInWithPassword({ email, password: code });
+/* Renvoie null si tout va bien, sinon le message à afficher */
+export async function entrer(email, password) {
+  const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
   if (!error) return null;
-  return error.code === 'invalid_credentials' ? 'code' : 'reseau';
+  if (error.code === 'invalid_credentials') return 'E-mail ou mot de passe incorrect.';
+  if (error.code === 'email_not_confirmed') return "Ce compte n'est pas encore confirmé. Prévenez le capitaine.";
+  if (error.status === 429) return 'Trop d’essais. Attendez quelques minutes.';
+  return 'Connexion impossible. Vérifiez le réseau puis réessayez.';
 }
 
-export async function save(kind, id, data) {
-  const { error } = await sb
-    .from(TABLES[kind].table)
-    .upsert(TABLES[kind].toRow(id, data))
-    .abortSignal(AbortSignal.timeout(20000));
-  if (error) throw error;
+/* Envoie l'e-mail avec le lien pour changer de mot de passe. Renvoie null si tout va bien, sinon le message. */
+export async function oublie(email) {
+  const { error } = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: location.origin + location.pathname });
+  if (!error) return null;
+  if (error.code === 'email_address_not_authorized') return "L'envoi d'e-mails n'est pas encore réglé dans Supabase. Prévenez le capitaine.";
+  if (error.status === 429) return "Trop de demandes. Attendez un peu avant d'en refaire une.";
+  if (error.code === 'email_address_invalid' || error.code === 'validation_failed') return 'Vérifiez votre adresse e-mail.';
+  if (isAuthRetryableFetchError(error) && !error.status) return 'Pas de réponse de Supabase. Vérifiez le réseau puis réessayez.';
+  return "L'e-mail n'a pas pu partir. Réessayez plus tard ou prévenez le capitaine.";
+}
+/* null : pas de changement en cours. true : on peut choisir le nouveau mot de passe. false : le lien n'a pas marché. */
+export async function recuperation() {
+  const id = sessionStorage.getItem(RECUP);
+  if (!id) return null;
+  const bon = (await session().catch(() => null)) === id;
+  if (!bon) finRecuperation();
+  return bon;
+}
+export const finRecuperation = () => sessionStorage.removeItem(RECUP);
+export async function changerMotDePasse(password) {
+  if (!(await recuperation())) return "Ce lien n'est plus valable. Demandez-en un nouveau.";
+  const { error } = await sb.auth.updateUser({ password });
+  if (!error) {
+    finRecuperation();
+    return null;
+  }
+  if (error.code === 'same_password') return "Choisissez un mot de passe différent de l'ancien.";
+  if (error.code === 'weak_password') return 'Ce mot de passe est trop simple. Ajoutez des lettres et des chiffres.';
+  if (isAuthRetryableFetchError(error)) return 'Pas de réponse de Supabase. Vérifiez le réseau puis réessayez.';
+  return "Le mot de passe n'a pas pu être changé. Demandez un nouveau lien.";
 }
 
-export async function remove(kind, id) {
-  const { error } = await sb.from(TABLES[kind].table).delete().match(TABLES[kind].where(id));
-  if (error) throw error;
+export async function sortir() {
+  finRecuperation();
+  arreter();
+  await sb.auth.signOut({ scope: 'local' }).catch(() => {});
+  localStorage.removeItem(SESSION); // même sans réseau, le téléphone oublie le compte
 }
 
 /* Supabase renvoie 1000 lignes au maximum par requête : on lit page par page */
-async function readAll({ table, order }) {
-  const rows = [];
+async function toutLire(table, ordre) {
+  const lignes = [];
   for (;;) {
     let q = sb.from(table).select('*');
-    for (const column of order) q = q.order(column);
-    const { data, error } = await q.range(rows.length, rows.length + 999);
+    for (const c of ordre) q = q.order(c);
+    const { data, error } = await q.range(lignes.length, lignes.length + 999).abortSignal(delai());
     if (error) throw error;
-    rows.push(...data);
-    if (data.length < 1000) return rows;
+    lignes.push(...data);
+    if (data.length < 1000) return lignes;
   }
 }
-
-export async function loadAll() {
-  const [players, rounds, cards] = await Promise.all(Object.values(TABLES).map(readAll));
-  const { players: P, rounds: R, cards: C } = TABLES;
-  return {
-    players: players.map((l) => ({ ...P.fromRow(l), id: l.id })),
-    rounds: rounds.map((l) => ({ ...R.fromRow(l), id: l.id })),
-    cards: Object.fromEntries(cards.map((l) => [C.id(l), C.fromRow(l)])),
-  };
+export async function lire() {
+  const [joueurs, parties, cartes] = await Promise.all([
+    toutLire('joueurs', ['id']),
+    toutLire('parties', ['id']),
+    toutLire('cartes', ['partie_id', 'joueur_id']),
+  ]);
+  return { joueurs, parties, cartes };
 }
 
-/* Temps réel : onChange à chaque modification, onReconnect après une coupure */
-let channel;
-export function listen(onChange, onReconnect) {
-  if (channel) return;
-  let first = true;
-  channel = sb.channel('equipe');
-  for (const [kind, t] of Object.entries(TABLES)) {
-    channel.on('postgres_changes', { event: '*', schema: 'public', table: t.table }, (m) => {
-      if (m.eventType === 'DELETE') onChange(kind, t.id(m.old));
-      else onChange(kind, t.id(m.new), t.fromRow(m.new));
-    });
-  }
-  channel.subscribe((state) => {
-    if (state !== 'SUBSCRIBED') return;
-    if (!first) onReconnect();
-    first = false;
+/* Ce qui bouge pendant une partie : les parties récentes et leurs cartes */
+export async function lireDirect(depuis, ids) {
+  const [p, c] = await Promise.all([
+    sb.from('parties').select('*').gte('jour', depuis).abortSignal(delai()),
+    ids.length ? sb.from('cartes').select('*').in('partie_id', ids).abortSignal(delai()) : { data: [] },
+  ]);
+  if (p.error || c.error) throw p.error || c.error;
+  return { parties: p.data, cartes: c.data };
+}
+
+export async function creerPartie(ligne) {
+  const { error } = await sb.from('parties').upsert(ligne, { ignoreDuplicates: true }).abortSignal(delai());
+  if (error) throw error;
+}
+export async function enregistrerCarte(ligne) {
+  const { error } = await sb.from('cartes').upsert(ligne).abortSignal(delai());
+  if (error) throw error;
+}
+export async function supprimerPartie(id) {
+  const { error } = await sb.from('parties').delete().eq('id', id).abortSignal(delai());
+  if (error) throw error;
+}
+
+/* Temps réel : change(table, ligne, supprimée) à chaque modification, retour() après une coupure */
+let canal;
+export function ecouter(change, retour) {
+  if (canal) return;
+  let premier = true;
+  canal = sb.channel('equipe');
+  for (const table of ['joueurs', 'parties', 'cartes'])
+    canal.on('postgres_changes', { event: '*', schema: 'public', table }, (m) =>
+      m.eventType === 'DELETE' ? change(table, m.old, true) : change(table, m.new, false),
+    );
+  canal.subscribe((etat) => {
+    if (etat !== 'SUBSCRIBED') return;
+    if (!premier) retour();
+    premier = false;
   });
+}
+function arreter() {
+  if (canal) sb.removeChannel(canal);
+  canal = null;
 }

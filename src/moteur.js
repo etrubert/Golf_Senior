@@ -1,11 +1,11 @@
 /* Petit moteur d'affichage : lit le modèle ci-dessus et met la page à jour, sans bibliothèque */
-class DCLogic {
+export class DCLogic {
   constructor(p) {
     this.props = p || {};
   }
   setState(x) {
     Object.assign(this.state, x);
-    dessiner();
+    this.props.dessiner();
   }
 }
 const VIDES = /^(input|br|img|hr|meta|link)$/,
@@ -27,7 +27,7 @@ const morceaux = (s) => {
   return p;
 };
 let num = 0;
-function lireModele(s) {
+export function lireModele(s) {
   const racine = { c: [] },
     pile = [racine];
   for (const m of s.matchAll(/<!--[\s\S]*?-->|<\/([\w-]+)>|<([\w-]+)((?:\s+[\w:-]+(?:="[^"]*")?)*)\s*(\/?)>|[^<]+/g)) {
@@ -48,7 +48,7 @@ const val = (p, v) => (typeof p === "string" ? p : p.reduce((o, k) => (o == null
 const valeur = (ps, v) =>
   ps.length === 1 && typeof ps[0] !== "string" ? val(ps[0], v) : ps.map((p) => val(p, v) ?? "").join("");
 const attr = (n, k) => (n.a.find((a) => a[0] === k) || [])[1];
-function deplier(noeuds, v, cle, out) {
+export function deplier(noeuds, v, cle, out) {
   for (const n of noeuds) {
     const k = cle + "/" + n.id;
     if (n.t === "sc-if") {
@@ -90,7 +90,7 @@ function poser(el, nom, x) {
   }
   if (el.getAttribute(nom) !== String(x)) el.setAttribute(nom, x);
 }
-function mettreAJour(parent, liste, svg) {
+export function mettreAJour(parent, liste, svg) {
   const avant = new Map([...parent.childNodes].map((e) => [e._k, e])),
     garde = new Set(liste.map((o) => o.k));
   for (const [k, e] of avant) if (!garde.has(k)) e.remove();

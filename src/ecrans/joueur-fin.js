@@ -1,4 +1,8 @@
+import { ECRANS } from './_cadre.js';
+import { DIRECT } from './_direct.js';
 ECRANS["joueur-fin"] = `
+  <sc-if value="{{ finAttente }}"><p role="status" style="margin: 0; background: #FBE3A0; border-radius: 16px; padding: 16px; font-size: 16px; line-height: 1.4">{{ finAttente }}</p></sc-if>
+${DIRECT}  <sc-if value="{{ fin.ok }}">
   <div style="background: #1D5430; color: #fff; border-radius: 20px; padding: 18px 14px; display: flex; flex-direction: column; gap: 14px">
     <div style="display: flex; flex-direction: column; gap: 2px; padding: 0 4px">
       <h2 style="margin: 0; font-size: 26px; line-height: 1.2; font-weight: 700">{{ fin.titre }}</h2>
@@ -34,7 +38,7 @@ ECRANS["joueur-fin"] = `
           <span style="position: absolute; right: 0; top: {{ a.y }}px; line-height: 16px; margin-top: -8px">{{ a.l }}</span>
         </sc-for>
       </div>
-      <svg viewBox="0 0 290 150" role="img" aria-label="Écart au par des trois joueurs, trou après trou" style="flex: 1 1 0; min-width: 0; height: 150px; display: block">
+      <svg viewBox="0 0 290 150" role="img" aria-label="Écart au par des joueurs, trou après trou" style="flex: 1 1 0; min-width: 0; height: 150px; display: block">
         <sc-for list="{{ fin.axe }}" as="a" hint-placeholder-count="3">
           <path d="{{ a.p }}" stroke="#DFE6D8" stroke-width="1.5" fill="none"></path>
         </sc-for>
@@ -54,7 +58,7 @@ ECRANS["joueur-fin"] = `
     </div>
   </div>
   <div style="background: #fff; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px; padding: 16px 10px">
-    <h2 style="margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25">Les trois cartes</h2>
+    <h2 style="margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25">Les cartes</h2>
     <sc-for list="{{ fin.q }}" as="q" hint-placeholder-count="2">
       <table class="sc" style="width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; overflow: clip; border-radius: 12px">
         <thead>
@@ -110,9 +114,9 @@ ECRANS["joueur-fin"] = `
         </sc-for>
       </tbody>
     </table>
-    <span style="display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: #52645A"><span style="width: 16px; height: 16px; border-radius: 4px; background: #C3DD8B"></span>Meilleur des trois</span>
+    <span style="display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: #52645A"><span style="width: 16px; height: 16px; border-radius: 4px; background: #C3DD8B"></span>Meilleur</span>
   </div>
-  <p role="status" style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A; text-align: center; font-size: 15px">Votre carte est envoyée au directeur.</p>
+  </sc-if>
+  <p role="status" style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A; text-align: center; font-size: 15px">{{ note }}</p>
   <button onClick="{{ versAccueil }}" style="font-family: inherit; cursor: pointer; border: 0; min-height: 54px; border-radius: 27px; background: #1D5430; color: #fff; font-size: 17px; font-weight: 600; padding: 0 20px">Retour à l'accueil</button>
-  <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A; text-align: center; font-size: 13px">Joueurs et scores fictifs, pour l'exemple.</p>
 `;

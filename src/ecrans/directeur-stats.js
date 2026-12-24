@@ -1,7 +1,8 @@
+import { ECRANS } from './_cadre.js';
 ECRANS["directeur-stats"] = `
   <div role="group" aria-label="Statistique" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
     <sc-for list="{{ choix }}" as="t" hint-placeholder-count="6">
-      <button aria-pressed="{{ t.on }}" onClick="{{ t.go }}" style="font-family: inherit; cursor: pointer; border: 0; min-height: 48px; border-radius: 16px; font-size: 15px; font-weight: 600; background: {{ t.bg }}; color: {{ t.fg }}">{{ t.l }}</button>
+      <button aria-pressed="{{ t.on }}" onClick="{{ t.go }}" style="font-family: inherit; cursor: pointer; border: 0; min-height: 48px; padding: 6px 8px; border-radius: 16px; font-size: 15px; line-height: 1.2; font-weight: 600; background: {{ t.bg }}; color: {{ t.fg }}">{{ t.l }}</button>
     </sc-for>
   </div>
   <div style="background: #fff; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
@@ -21,7 +22,7 @@ ECRANS["directeur-stats"] = `
         <strong style="text-align: right">{{ s.v }}</strong>
       </button>
     </sc-for>
-    <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A">Plus la balle est près du drapeau, mieux c'est. Trait vert : moyenne de l'équipe, {{ st.m }}.</p>
+    <sc-if value="{{ aLignes }}"><p style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A">Plus la balle est près du drapeau, mieux c'est. Trait vert : moyenne de l'équipe, {{ st.m }}.</p></sc-if>
   </div>
   <div style="background: #fff; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
     <h2 style="margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25">Toutes les stats</h2>
@@ -33,7 +34,7 @@ ECRANS["directeur-stats"] = `
           <th scope="col" style="padding: 7px 0; font-size: 13px; font-weight: 600; background: #1D5430; color: #fff; text-align: center; width: 13%; font-size: 12px">Fair.</th>
           <th scope="col" style="padding: 7px 0; font-size: 13px; font-weight: 600; background: #1D5430; color: #fff; text-align: center; width: 13%; font-size: 12px">Green</th>
           <th scope="col" style="padding: 7px 0; font-size: 13px; font-weight: 600; background: #1D5430; color: #fff; text-align: center; width: 13%; font-size: 12px">Putts</th>
-          <th scope="col" style="padding: 7px 0; font-size: 13px; font-weight: 600; background: #1D5430; color: #fff; text-align: center; width: 13%; font-size: 12px">U&amp;D</th>
+          <th scope="col" style="padding: 7px 0; font-size: 13px; font-weight: 600; background: #1D5430; color: #fff; text-align: center; width: 13%; font-size: 12px">Par sauvé</th>
           <th scope="col" style="padding: 7px 0; font-size: 13px; font-weight: 600; background: #1D5430; color: #fff; text-align: center; width: 13%; font-size: 12px">Sable</th>
         </tr>
       </thead>
@@ -53,5 +54,5 @@ ECRANS["directeur-stats"] = `
       <span style="display: inline-flex; gap: 6px; align-items: center"><span style="width: 16px; height: 16px; border-radius: 4px; background: #F9CFC8"></span>Moins bon</span>
     </div>
   </div>
-  <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A; text-align: center; font-size: 13px">Joueurs et scores fictifs, pour l'exemple.</p>
+  <p style="margin: 0; font-size: 14px; line-height: 1.45; color: #52645A; text-align: center; font-size: 13px">{{ note }}</p>
 `;
